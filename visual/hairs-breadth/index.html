@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>差之毫厘 · A Hair's Breadth</title>
+<meta name="description" content="1,500 double pendulums that start a billionth of a radian apart, then bloom into chaos. 1,500 个只差十亿分之一弧度的双摆，几秒后散成一朵混沌之花。">
+<meta property="og:title" content="差之毫厘 · A Hair's Breadth">
+<meta property="og:description" content="1,500 double pendulums that start a billionth of a radian apart, then bloom into chaos. 1,500 个只差十亿分之一弧度的双摆，几秒后散成一朵混沌之花。">
+<meta property="og:image" content="https://lotushansstudio-maker.github.io/visual/hairs-breadth/og.jpg">
+<meta property="og:url" content="https://lotushansstudio-maker.github.io/visual/hairs-breadth/">
+<style>
+  :root{ --ink:#ece8f2; --dim:rgba(236,232,242,.5); --line:rgba(236,232,242,.14); --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#030306;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  canvas.drag{cursor:grabbing}
+  .title{position:fixed;left:max(20px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));pointer-events:none}
+  .title h1{font-family:"Songti SC","Noto Serif SC","STSong","Source Han Serif SC",Georgia,serif;font-weight:400;
+    font-size:clamp(26px,4.2vw,44px);letter-spacing:.16em}
+  html[lang=en] .title h1{letter-spacing:.03em;font-size:clamp(22px,3.4vw,38px)}
+  .title p{margin-top:5px;font-size:11px;letter-spacing:.3em;color:var(--dim);text-transform:uppercase}
+  .ctrl{position:fixed;right:max(16px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));display:flex;gap:8px}
+  .ctrl button{font:inherit;font-size:12px;letter-spacing:.06em;color:var(--ink);background:rgba(10,10,20,.55);
+    border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .ctrl button:hover{background:rgba(40,40,70,.6)}
+  .hint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));
+    font-size:12.5px;color:var(--dim);letter-spacing:.05em;text-align:center;pointer-events:none;width:min(92vw,600px);line-height:1.8;transition:opacity 1.4s}
+  .hint b{color:var(--ink);font-weight:500}
+  /* 右下角：分散度的对数曲线（直线 = 指数增长 = 混沌） */
+  #chart{position:fixed;top:auto;left:auto;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));
+    width:200px;height:96px;pointer-events:none;transition:opacity 1.4s}
+  .read{position:fixed;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));
+    font:11px/1.7 var(--mono);color:rgba(200,190,255,.62);pointer-events:none;white-space:pre;transition:opacity 1.4s}
+  .faded{opacity:0}
+  @media (max-width:560px){
+    .hint{font-size:11.5px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 104px)}
+    #chart{width:150px;height:76px} .read{font-size:10px}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="title"><h1 id="tT">差之毫厘</h1><p id="tS">A Hair's Breadth</p></div>
+<div class="ctrl"><button id="bAgain"></button><button id="bLang">EN</button></div>
+<div class="hint" id="hint"></div>
+<canvas id="chart"></canvas>
+<div class="read" id="read"></div>
+<script>
+'use strict';
+/* ================= 双语 ================= */
+const I18 = {
+  zh: { title: '差之毫厘', sub: "A Hair's Breadth", btn: 'EN', again: '再放一次',
+    hint: '<b>拖动摆锤</b>到任意位置，<b>松手</b>放出 1,500 个双摆<br>它们一开始只差十亿分之一弧度——几秒后就谬以千里',
+    read: (eps, sig, lam, t) => `Δθ₀ = ${eps}\n离散 σ = ${sig}\nλ ≈ ${lam} s⁻¹\nt = ${t} s`,
+    chart: 'log₁₀ σ' },
+  en: { title: "A Hair's Breadth", sub: '差之毫厘', btn: '中', again: 'Again',
+    hint: '<b>Drag the bob</b> anywhere and <b>let go</b> to release 1,500 double pendulums<br>They start a billionth of a radian apart. Watch them part ways.',
+    read: (eps, sig, lam, t) => `Δθ₀ = ${eps}\nspread σ = ${sig}\nλ ≈ ${lam} s⁻¹\nt = ${t} s`,
+    chart: 'log₁₀ σ' },
+};
+const Q = new URLSearchParams(location.search);
+let lang = Q.get('lang');
+try { lang = lang || localStorage.getItem('lotus-lang'); } catch (e) {}
+lang = lang || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+if (lang !== 'zh' && lang !== 'en') lang = 'zh';
+const tr = k => I18[lang][k];
+
+/* ================= 物理：等长等质量的双摆 =================
+   θ 从竖直向下量起；g/L 取 9.81，所以一个摆长 = 1
+   α₁ = [−3g·sinθ₁ − g·sin(θ₁−2θ₂) − 2sin(θ₁−θ₂)(ω₂² + ω₁²cos(θ₁−θ₂))] / (3 − cos(2θ₁−2θ₂))
+   α₂ = [2sin(θ₁−θ₂)(2ω₁² + 2g·cosθ₁ + ω₂²cos(θ₁−θ₂))] / (3 − cos(2θ₁−2θ₂))          */
+const G = 9.81;
+const NARROW = innerWidth < 600;
+const N = +Q.get('n') || (NARROW ? 900 : 1500);
+const EPS = 1e-9;                       // 相邻两个摆的初始角度差
+const T1 = new Float64Array(N), T2 = new Float64Array(N), W1 = new Float64Array(N), W2 = new Float64Array(N);
+function acc(t1, t2, w1, w2, out) {
+  const d = t1 - t2, sd = Math.sin(d), cd = Math.cos(d), den = 3 - Math.cos(2 * d);
+  out[0] = (-3 * G * Math.sin(t1) - G * Math.sin(t1 - 2 * t2) - 2 * sd * (w2 * w2 + w1 * w1 * cd)) / den;
+  out[1] = (2 * sd * (2 * w1 * w1 + 2 * G * Math.cos(t1) + w2 * w2 * cd)) / den;
+}
+// 四阶龙格-库塔：一步 h
+const a = [0, 0], b = [0, 0], c = [0, 0], d = [0, 0];
+function rk4(i, h) {
+  const t1 = T1[i], t2 = T2[i], w1 = W1[i], w2 = W2[i];
+  acc(t1, t2, w1, w2, a);
+  acc(t1 + w1 * h / 2, t2 + w2 * h / 2, w1 + a[0] * h / 2, w2 + a[1] * h / 2, b);
+  const w1b = w1 + a[0] * h / 2, w2b = w2 + a[1] * h / 2;
+  acc(t1 + w1b * h / 2, t2 + w2b * h / 2, w1 + b[0] * h / 2, w2 + b[1] * h / 2, c);
+  const w1c = w1 + b[0] * h / 2, w2c = w2 + b[1] * h / 2;
+  acc(t1 + w1c * h, t2 + w2c * h, w1 + c[0] * h, w2 + c[1] * h, d);
+  const w1d = w1 + c[0] * h, w2d = w2 + c[1] * h;
+  T1[i] = t1 + h / 6 * (w1 + 2 * w1b + 2 * w1c + w1d);
+  T2[i] = t2 + h / 6 * (w2 + 2 * w2b + 2 * w2c + w2d);
+  W1[i] = w1 + h / 6 * (a[0] + 2 * b[0] + 2 * c[0] + d[0]);
+  W2[i] = w2 + h / 6 * (a[1] + 2 * b[1] + 2 * c[1] + d[1]);
+}
+
+/* ================= 状态 ================= */
+let simT = 0, mode = 'run';          // run = 在摆；aim = 正在拖着瞄准
+let aimT1 = 2.35, aimT2 = 2.9;       // 当前瞄准的角度
+let hist = [], lam = 0, lastLaunch = 0, saturatedAt = 0;
+function launch(t1, t2) {
+  for (let i = 0; i < N; i++) {
+    // 以中间那个为基准，左右各差 i·ε（第二节摆的角度）
+    T1[i] = t1; T2[i] = t2 + (i - N / 2) * EPS; W1[i] = 0; W2[i] = 0;
+  }
+  simT = 0; hist = []; lam = 0; saturatedAt = 0; lastLaunch = performance.now();
+  clearTrail = true;
+}
+
+/* ================= 画布 ================= */
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const trail = document.createElement('canvas'), tctx = trail.getContext('2d');   // 摆锤留下的光痕
+const g4 = document.createElement('canvas'), g4c = g4.getContext('2d');
+const g8 = document.createElement('canvas'), g8c = g8.getContext('2d');
+let W, H, DPR, PX, PY, L, clearTrail = true;
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  for (const k of [cv, trail]) { k.width = W * DPR | 0; k.height = H * DPR | 0; }
+  g4.width = Math.ceil(W / 4); g4.height = Math.ceil(H / 4);
+  g8.width = Math.ceil(W / 8); g8.height = Math.ceil(H / 8);
+  L = Math.min(W, H) * (W < 600 ? 0.23 : 0.205);
+  PX = W / 2; PY = W < 600 ? H * 0.42 : H * 0.47;
+  clearTrail = true;
+}
+
+/* 颜色：沿着摆的序号从青到紫到品红到琥珀，按色段分组画（每组一条路径，快很多） */
+const NB = 36;
+const BUCKET_COL = [];
+for (let k = 0; k < NB; k++) {
+  const u = k / (NB - 1);
+  const stops = [[0.30, 0.85, 1.0], [0.55, 0.50, 1.0], [1.0, 0.36, 0.78], [1.0, 0.70, 0.35]];
+  const s = u * (stops.length - 1), j = Math.min(stops.length - 2, s | 0), f = s - j;
+  BUCKET_COL.push(stops[j].map((v, q) => v + (stops[j + 1][q] - v) * f));
+}
+const PX1 = new Float64Array(N), PY1 = new Float64Array(N), PX2 = new Float64Array(N), PY2 = new Float64Array(N);   // 用双精度：一开始的差别只有十亿分之一
+const OX2 = new Float32Array(N), OY2 = new Float32Array(N);
+function positions() {
+  for (let i = 0; i < N; i++) {
+    const x1 = PX + Math.sin(T1[i]) * L, y1 = PY + Math.cos(T1[i]) * L;
+    PX1[i] = x1; PY1[i] = y1; PX2[i] = x1 + Math.sin(T2[i]) * L; PY2[i] = y1 + Math.cos(T2[i]) * L;
+  }
+}
+const rgba = (c, a, k = 1) => `rgba(${Math.min(255, c[0] * 255 * k) | 0},${Math.min(255, c[1] * 255 * k) | 0},${Math.min(255, c[2] * 255 * k) | 0},${a})`;
+
+function render() {
+  // 1) 光痕：先整体淡一点，再画这一帧摆锤走过的线段
+  tctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (clearTrail) { tctx.clearRect(0, 0, W, H); clearTrail = false; for (let i = 0; i < N; i++) { OX2[i] = PX2[i]; OY2[i] = PY2[i]; } }
+  tctx.globalCompositeOperation = 'destination-out';
+  tctx.fillStyle = 'rgba(0,0,0,0.08)'; tctx.fillRect(0, 0, W, H);   // 太小的话会留下擦不掉的灰影
+  tctx.globalCompositeOperation = 'lighter';
+  tctx.lineWidth = 1.1; tctx.lineCap = 'round';
+  const per = Math.ceil(N / NB);
+  if (mode === 'run') for (let k = 0; k < NB; k++) {
+    tctx.strokeStyle = rgba(BUCKET_COL[k], Math.min(0.5, (NARROW ? 6 : 5) / per));
+    tctx.beginPath();
+    for (let i = k * per; i < Math.min(N, (k + 1) * per); i++) { tctx.moveTo(OX2[i], OY2[i]); tctx.lineTo(PX2[i], PY2[i]); }
+    tctx.stroke();
+  }
+  for (let i = 0; i < N; i++) { OX2[i] = PX2[i]; OY2[i] = PY2[i]; }
+
+  // 2) 背景 + 光痕
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  const bg = ctx.createRadialGradient(cv.width / 2, cv.height * 0.45, 0, cv.width / 2, cv.height * 0.45, Math.max(cv.width, cv.height) * 0.7);
+  bg.addColorStop(0, '#0b0a16'); bg.addColorStop(1, '#020205');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(trail, 0, 0);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  // 3) 摆臂：每根都很淡，叠在一起时会白得发亮；散开后才看得出各自的颜色
+  ctx.lineWidth = 1; ctx.lineCap = 'round';
+  if (mode === 'run') {
+    for (let k = 0; k < NB; k++) {
+      ctx.strokeStyle = rgba(BUCKET_COL[k], Math.min(0.7, 1.6 / per));
+      ctx.beginPath();
+      for (let i = k * per; i < Math.min(N, (k + 1) * per); i++) { ctx.moveTo(PX, PY); ctx.lineTo(PX1[i], PY1[i]); ctx.lineTo(PX2[i], PY2[i]); }
+      ctx.stroke();
+    }
+    // 摆锤：小光点
+    for (let k = 0; k < NB; k++) {
+      ctx.fillStyle = rgba(BUCKET_COL[k], Math.min(0.9, 5 / per), 1.2);
+      ctx.beginPath();
+      for (let i = k * per; i < Math.min(N, (k + 1) * per); i += 2) { ctx.rect(PX2[i] - 1, PY2[i] - 1, 2, 2); ctx.rect(PX1[i] - 0.7, PY1[i] - 0.7, 1.4, 1.4); }
+      ctx.fill();
+    }
+  } else {
+    // 瞄准中：画一根发光的白色双摆，跟着手指
+    const x1 = PX + Math.sin(aimT1) * L, y1 = PY + Math.cos(aimT1) * L, x2 = x1 + Math.sin(aimT2) * L, y2 = y1 + Math.cos(aimT2) * L;
+    ctx.strokeStyle = 'rgba(255,250,240,0.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(PX, PY); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    for (const [x, y, r] of [[x1, y1, 4], [x2, y2, 6]]) {
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r * 5);
+      gr.addColorStop(0, 'rgba(255,245,230,0.95)'); gr.addColorStop(0.3, 'rgba(255,200,150,0.3)'); gr.addColorStop(1, 'rgba(255,180,120,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r * 5, 0, 6.283); ctx.fill();
+    }
+    // 摆锤能到达的范围：半径 2L 的虚线圆
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.setLineDash([3, 6]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(PX, PY, L * 2, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // 悬挂点
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(PX, PY, 2.2, 0, 6.283); ctx.fill();
+
+  // 4) 泛光：缩小两次再加回去
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  g4c.globalCompositeOperation = 'copy'; g4c.drawImage(cv, 0, 0, g4.width, g4.height);
+  g8c.globalCompositeOperation = 'copy'; g8c.drawImage(g4, 0, 0, g8.width, g8.height);
+  ctx.globalAlpha = 0.45; ctx.drawImage(g4, 0, 0, cv.width, cv.height);
+  ctx.globalAlpha = 0.6; ctx.drawImage(g8, 0, 0, cv.width, cv.height);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ================= 分散度 σ 和李雅普诺夫指数 λ =================
+   σ = 所有摆锤到它们重心的平均距离（以摆长为单位）；
+   混沌系统里 σ ≈ σ₀·e^{λt}，所以 log σ 随时间是一条直线，斜率就是 λ */
+function measure() {
+  let mx = 0, my = 0;
+  for (let i = 0; i < N; i++) { mx += PX2[i]; my += PY2[i]; }
+  mx /= N; my /= N;
+  let s = 0; for (let i = 0; i < N; i++) s += Math.hypot(PX2[i] - mx, PY2[i] - my);
+  const sig = Math.max(1e-12, s / N / L);
+  hist.push([simT, Math.log10(sig)]);
+  if (hist.length > 1200) hist.shift();
+  // 只用还没“饱和”（σ < 0.1）的那段拟合直线斜率
+  const seg = hist.filter(p => p[1] < -1 && p[0] > 0.5);
+  if (seg.length > 20) {
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const [x, y] of seg) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+    const n = seg.length, k = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);
+    lam = k * Math.LN10;
+  }
+  return sig;
+}
+const chart = document.getElementById('chart'), cctx = chart.getContext('2d');
+function drawChart() {
+  const cw = chart.clientWidth, ch = chart.clientHeight;
+  if (chart.width !== cw * DPR) { chart.width = cw * DPR; chart.height = ch * DPR; }
+  cctx.setTransform(DPR, 0, 0, DPR, 0, 0); cctx.clearRect(0, 0, cw, ch);
+  const x0 = 4, x1 = cw - 4, y0 = 14, y1 = ch - 4, tMax = Math.max(12, simT), lo = -11, hi = 1;
+  cctx.strokeStyle = 'rgba(255,255,255,0.08)'; cctx.lineWidth = 1;
+  for (let v = lo + 1; v <= hi; v += 3) { const y = y1 - (v - lo) / (hi - lo) * (y1 - y0); cctx.beginPath(); cctx.moveTo(x0, y); cctx.lineTo(x1, y); cctx.stroke(); }
+  cctx.fillStyle = 'rgba(200,190,255,0.55)'; cctx.font = '10px ui-monospace,Menlo,monospace'; cctx.fillText(tr('chart'), x0, 10);
+  cctx.strokeStyle = 'rgba(160,220,255,0.9)'; cctx.lineWidth = 1.4; cctx.beginPath();
+  hist.forEach(([t, v], i) => { const x = x0 + t / tMax * (x1 - x0), y = y1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (y1 - y0); i ? cctx.lineTo(x, y) : cctx.moveTo(x, y); });
+  cctx.stroke();
+}
+const readEl = document.getElementById('read');
+function fmtSig(s) { return s < 1e-3 ? s.toExponential(1).replace('e-', '×10⁻').replace(/⁻(\d+)/, (m, d) => '⁻' + [...d].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')) : s.toFixed(3); }
+
+/* ================= 输入：拖动摆锤瞄准（两节臂的反向运动学） ================= */
+function aimAt(x, y) {
+  let dx = (x - PX) / L, dy = (y - PY) / L, dd = Math.hypot(dx, dy);
+  if (dd > 1.999) { dx *= 1.999 / dd; dy *= 1.999 / dd; dd = 1.999; }
+  dd = Math.max(dd, 0.02);
+  const phi = Math.atan2(dx, dy), k = Math.acos(dd / 2);   // 等长两节：肘部偏 ±k
+  // 选肘部离上次更近的那种弯法，拖起来不会突然翻转
+  const A = [phi + k, phi - k], B = [phi - k, phi + k];
+  const dA = Math.abs(Math.sin((A[0] - aimT1) / 2)), dB = Math.abs(Math.sin((B[0] - aimT1) / 2));
+  [aimT1, aimT2] = dA <= dB ? A : B;
+}
+cv.addEventListener('pointerdown', ev => {
+  mode = 'aim'; cv.classList.add('drag'); cv.setPointerCapture(ev.pointerId);
+  aimAt(ev.clientX, ev.clientY); hideHint();
+});
+cv.addEventListener('pointermove', ev => { if (mode === 'aim') aimAt(ev.clientX, ev.clientY); });
+function release() { if (mode !== 'aim') return; mode = 'run'; cv.classList.remove('drag'); launch(aimT1, aimT2); positions(); }
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+document.getElementById('bAgain').onclick = () => { const t = randomStart(); launch(t[0], t[1]); positions(); hideHint(); };
+function randomStart() { return [(Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.3), (Math.random() - 0.5) * 6]; }
+
+/* ================= 语言 / 提示 ================= */
+function applyLang() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.getElementById('tT').textContent = tr('title');
+  document.getElementById('tS').textContent = tr('sub');
+  document.getElementById('bLang').textContent = tr('btn');
+  document.getElementById('bAgain').textContent = tr('again');
+  document.getElementById('hint').innerHTML = tr('hint');
+}
+document.getElementById('bLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('lotus-lang', lang); } catch (e) {} applyLang(); };
+const hintEl = document.getElementById('hint');
+let hintHidden = false;
+function hideHint() { if (!hintHidden) { hintHidden = true; hintEl.classList.add('faded'); } }
+if (Q.has('still')) { hintEl.style.display = 'none'; }
+
+/* ================= 主循环 ================= */
+applyLang(); resize();
+launch(aimT1, aimT2); positions();
+if (Q.has('t')) { const tt = +Q.get('t'); while (simT < tt) { for (let i = 0; i < N; i++) for (let s = 0; s < 4; s++) rk4(i, 1 / 240); simT += 1 / 60; } positions(); clearTrail = true; }
+let last = performance.now(), uiT = 0, sig = 0;
+function frame(now) {
+  const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+  if (mode === 'run') {
+    const sub = Math.max(2, Math.round(dt * 240));          // 固定 1/240 秒一小步，四阶龙格-库塔
+    for (let i = 0; i < N; i++) for (let s = 0; s < sub; s++) rk4(i, dt / sub);
+    simT += dt;
+    positions();
+    sig = measure();
+    // 完全散开后再看一会儿，就自动换一个新角度重新放
+    if (sig > 0.6 && !saturatedAt) saturatedAt = now;
+    if (saturatedAt && now - saturatedAt > 16000) { const t = randomStart(); launch(t[0], t[1]); positions(); }
+  }
+  render();
+  if (now - uiT > 120) {
+    uiT = now; drawChart();
+    readEl.textContent = tr('read')('10⁻⁹ rad', fmtSig(sig), lam ? lam.toFixed(2) : '…', simT.toFixed(1));
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setTimeout(hideHint, 10000);
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { resize(); positions(); }, 150); });
+window.__hb = { launch, get simT() { return simT; }, get sig() { return sig; }, get lam() { return lam; } };
+</script>
+</body>
+</html>
