@@ -34,6 +34,9 @@
   #status{position:fixed;right:16px;bottom:14px;font-size:12px;opacity:.55;pointer-events:none;z-index:4}
   #camv{position:fixed;left:14px;top:14px;z-index:4;pointer-events:none;border-radius:12px}
   #lang{position:fixed;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:12;padding:.4em 1em;font-size:14px;border-color:#ffffff40;color:#fff}
+  #snd{position:fixed;right:84px;top:calc(12px + env(safe-area-inset-top));z-index:12;width:46px;height:46px;padding:0;display:grid;place-items:center;border-color:#ffffff40;color:#fff} @media (max-aspect-ratio:1/1){#snd{right:14px;top:calc(66px + env(safe-area-inset-top))}} #snd svg{width:19px;height:19px} #snd .x{display:none} #snd.off .x{display:block} #snd.off .w{display:none}
+  #shot{background:#07080b;z-index:20;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s;gap:16px;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))} #shot.on{opacity:1;visibility:visible}
+  #shot img{max-width:100%;max-height:calc(100% - 130px);border-radius:10px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;box-shadow:0 0 0 1px #ffffff26} #shot p{margin:0;font-size:17px;color:var(--gold)} #share[hidden]{display:none}
   #end{pointer-events:none;opacity:0;visibility:hidden;justify-content:flex-start;padding-top:calc(16px + env(safe-area-inset-top));transition:opacity 1s,visibility 1s;z-index:5} #end.on{opacity:1;visibility:visible} #end.on button{pointer-events:auto}
   #end h2{font-weight:400;margin:0;font-size:clamp(25px,4.6vmin,80px);letter-spacing:.05em;line-height:1.25;text-shadow:0 0 24px #000,0 0 8px #000}
   #end .row{position:fixed;left:0;right:0;bottom:calc(3vh + env(safe-area-inset-bottom))}
@@ -60,6 +63,8 @@
   <figure id="qrw"><img id="qr" alt=""><figcaption data-zh="手机扫一扫，也来拆一只" data-en="Scan to unwrap on your phone"></figcaption></figure>
 </div>
 <button id="lang"></button>
+<button id="snd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+<div id="shot" class="ov" role="dialog" aria-modal="true"><img id="shotImg" alt=""><p data-zh="长按图片，保存或转发给朋友" data-en="Press and hold the image to save or share"></p><div class="row"><button class="main" id="share" data-zh="分享图片" data-en="Share image"></button><button id="shotX" data-zh="返回" data-en="Back"></button></div></div>
 <div id="status"></div>
 <video id="cam" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 
@@ -74,7 +79,11 @@ const BAG_DATA = {"him": {"img": "img/him.webp", "a": "img/him_a.webp", "b": "im
 "chanel": {"img": "img/chanel.webp", "a": "img/chanel_a.webp", "b": "img/chanel_b.webp"},
 "kelly": {"img": "img/kelly.webp", "a": "img/kelly_a.webp", "b": "img/kelly_b.webp"},
 "celine": {"img": "img/celine.webp", "a": "img/celine_a.webp", "b": "img/celine_b.webp"},
-"togo": {"img": "img/togo.webp", "a": "img/togo_a.webp", "b": "img/togo_b.webp"}};</script>
+"togo": {"img": "img/togo.webp", "a": "img/togo_a.webp", "b": "img/togo_b.webp"}};
+/* 音乐和音效，由 sound.py 合成 */
+const AUDIO_DATA = {"bgm": "audio/bgm.mp3",
+"dust": "audio/dust.mp3",
+"hang": "audio/hang.mp3"};</script>
 <script>
 /* =====================================================================
    ★ 要改内容，改这里就够了
@@ -112,6 +121,7 @@ const FX = {
   dust: MODE === 'phone' ? 30000 : 60000,   // 金粉数量
   bright: MODE === 'phone' ? .8 : .7,
 };
+const SOUND = { volume: 1, music: .5, effects: .9 };   // 总音量 / 背景音乐 / 音效，0 到 1
 const SPEED = MODE === 'phone' ? 2.3 : 1.25;    // 开场长树的快慢
 const IDLE = MODE === 'screen' ? 25 : 0;        // 大屏没人玩多少秒后自己演示，0 = 不自动
 
@@ -1220,6 +1230,46 @@ const api = {
 };
 const preload = () => Stage && Stage.load(ids()[0], BAGS[ids()[0]]).catch(() => {});
 
+/* =====================================================================
+   声音：背景音乐循环 + 跟着动作走的音效。音频由 sound.py 合成，旋律是公有领域圣诞歌
+   ===================================================================== */
+const Sound = (() => {
+  let ac = null, out, bgmG, on = true, loading = false; const buf = {}, BEAT = 60 / 112, LOOP = 128 * BEAT;
+  const p = { phase: 'idle', hung: 0 };
+  const bytes = async u => u.startsWith('data:') ? Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)).buffer : (await fetch(u)).arrayBuffer();
+  const load = async k => { try { const d = await bytes(AUDIO_DATA[k]); buf[k] = await new Promise((r, j) => ac.decodeAudioData(d, r, j)); } catch (e) { console.warn('sound', k, e); } };
+  // 浏览器要求点一下才能出声，所以在“开始”按钮里调用
+  function start() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!ac) {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // 苹果手机开着静音键也能听到
+      ac = new AC(); const lim = ac.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 6; lim.connect(ac.destination);
+      out = ac.createGain(); out.gain.value = on ? SOUND.volume : 0; out.connect(lim); bgmG = ac.createGain(); bgmG.gain.value = 0; bgmG.connect(out);
+    }
+    wake(); if (loading) return; loading = true;
+    Object.keys(AUDIO_DATA).filter(k => k !== 'bgm').forEach(load);
+    load('bgm').then(() => { if (!buf.bgm) return; const s = ac.createBufferSource(); s.buffer = buf.bgm; s.loop = true; s.loopStart = 0.1; s.loopEnd = 0.1 + LOOP; s.connect(bgmG); s.start(0, 0.1); duck(SOUND.music, 1.2); });
+  }
+  function wake() { if (ac && ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); }
+  function duck(v, sec) { if (bgmG) bgmG.gain.setTargetAtTime(v, ac.currentTime, sec / 3); }
+  function play(k, v = 1, rate = 1) {
+    if (!ac || !buf[k] || ac.state !== 'running') return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.playbackRate.value = rate; g.gain.value = v * SOUND.effects; s.connect(g); g.connect(out); s.start(); if (TEST) (window.__snd = window.__snd || []).push(k);
+  }
+  // 每帧看一眼状态有没有变，变了就响
+  function step() {
+    if (show.phase !== p.phase) {
+      const f = show.phase; p.phase = f;
+      if (f === 'lift') { duck(SOUND.music * .7, 1.5); } else if (f === 'open') play('dust'); else if (f === 'away') duck(SOUND.music, 2); else if (f === 'idle') duck(SOUND.music, 1);
+    }
+    if (hung.length !== p.hung) { if (hung.length > p.hung) play('hang', 1, [1, 1.1225, 1.4983, 2][hung.length - 1] || 1); p.hung = hung.length; }   // 一只比一只高
+  }
+  const icon = () => { const b = $('snd'); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? T('关闭声音', 'Mute') : T('打开声音', 'Unmute')); };
+  function toggle() { on = !on; if (started) start(); if (out) out.gain.setTargetAtTime(on ? SOUND.volume : 0, ac.currentTime, .06); icon(); }
+  document.addEventListener('visibilitychange', () => { if (!ac) return; document.hidden ? ac.suspend().catch(() => {}) : wake(); });   // 切到后台就停
+  for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, wake, true);
+  return { start, step, toggle, icon, get state() { return { ctx: ac && ac.state, on, bufs: Object.keys(buf).length, music: bgmG && bgmG.gain.value, out: out && out.gain.value }; }, tap: n => out.connect(n), get ac() { return ac; } };
+})();
+
 function hangPos(n) {                                  // 树上第 n 个挂点 → 世界坐标
   const [x, y, s] = HANG[n], [yc, zc] = camYZ(y, -0.42), p = Stage.toWorld(CX + x * F / zc, CY - yc * F / zc), u = F / zc / Stage.U;
   return { x: p[0], y: p[1], s: (W > H ? 0.33 : 0.28) * s * u };
@@ -1240,6 +1290,7 @@ function stepShow(dt, t) {
     else if (show.phase === 'bag') { if (show.age > 6) { api.putAway(); show.wait = 0; demo = true; } }
     else show.wait = 0;
   }
+  Sound.step();
   if (!Stage) return;
   Stage.stepGrid(dt);
   const s = show, on = s.phase !== 'idle';
@@ -1312,22 +1363,41 @@ function setLang() {
   $('lang').textContent = lang === 'zh' ? 'EN' : '中文';
   $('go').textContent = MODE === 'phone' ? T('开始拆礼物', 'Start unwrapping') : T('用手势开始', 'Start with gestures');
   $('go2').textContent = MODE === 'phone' ? T('用手势玩', 'Use gestures') : T('不用摄像头', 'Without camera');
-  if (show.id) $('cap').lastChild.textContent = T(...BAGS[show.id].sub); hint();
+  if (show.id) $('cap').lastChild.textContent = T(...BAGS[show.id].sub); hint(); Sound.icon();
 }
 const logoImg = $('logoH');
 for (const [k, v] of [['logoV', SHOP.logoV], ['logoH', SHOP.logoH]]) { $(k).src = v; $(k).alt = SHOP.name; }
 $('qrw').hidden = MODE !== 'screen' || !SHOP.qr; if (!$('qrw').hidden) $('qr').src = SHOP.qr;
 $('lang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('lotus-lang', lang); } catch (e) {} setLang(); };
-function begin(cam) { started = true; $('start').style.opacity = 0; setTimeout(() => $('start').style.display = 'none', 800); $('start').style.pointerEvents = 'none'; autoPlay = !cam; touched(); preload(); hint(); if (cam) startCamera(); }
+function begin(cam) { started = true; Sound.start(); $('start').style.opacity = 0; setTimeout(() => $('start').style.display = 'none', 800); $('start').style.pointerEvents = 'none'; autoPlay = !cam; touched(); preload(); hint(); if (cam) startCamera(); }
 $('go').onclick = () => begin(MODE !== 'phone'); $('go2').onclick = () => begin(MODE === 'phone');
-$('again').onclick = () => api.again();
-$('save').onclick = () => {                            // 把两层画面合成一张图
-  saveT = last; frame(last); saveT = -1; const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0); if (Stage) x.drawImage(Stage.canvas, 0, 0, c.width, c.height);
-  const land = W > H, z = Math.min(W, H) * DPR * (land ? 0.062 : 0.07); x.fillStyle = '#f6efe2'; x.textAlign = land ? 'left' : 'center'; x.font = `${z}px "Songti SC","Noto Serif SC",STSong,Georgia,serif`; x.shadowColor = '#000'; x.shadowBlur = z * 0.5;
+$('again').onclick = () => api.again(); $('snd').onclick = () => Sound.toggle();
+/* —— 保存画面：合成一张 JPG —— */
+const qrImg = new Image(); qrImg.src = SHOP.qr;
+function compose() {
+  saveT = last; frame(last); saveT = -1; const land = W > H, k = Math.min(1, 2400 / Math.max(cv.width, cv.height)), c = document.createElement('canvas'); c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+  const x = c.getContext('2d'), M = Math.min(c.width, c.height); x.fillStyle = '#0b0d12'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0, c.width, c.height); if (Stage) x.drawImage(Stage.canvas, 0, 0, c.width, c.height);
+  const z = M * (land ? 0.062 : 0.07), F_ = '"Songti SC","Noto Serif SC",STSong,Georgia,serif'; x.fillStyle = '#f6efe2'; x.textAlign = land ? 'left' : 'center'; x.font = `${z}px ${F_}`; x.shadowColor = '#000'; x.shadowBlur = z * 0.5;
   const px = land ? c.width * 0.06 : c.width / 2; x.fillText(T('好包，值得再爱一次', 'Loved before. Loved again.'), px, land ? c.height * 0.27 : c.height * 0.115);
   const lh = z * (land ? 1.15 : 1.25), lw = lh * 522 / 125; x.drawImage(logoImg, land ? px : px - lw / 2, land ? c.height * 0.1 : c.height * 0.022, lw, lh);
-  c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'christmas.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  if (SHOP.qr && qrImg.complete && qrImg.naturalWidth) {      // 右下角放二维码，看到图的人可以扫码来玩
+    const q = M * (land ? 0.17 : 0.2), m = M * 0.045, f = q * 0.125, qx = c.width - m - q, qy = c.height - m - q - f * 1.7;
+    x.drawImage(qrImg, qx, qy, q, q); x.textAlign = 'center'; x.font = `${f}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`; x.fillStyle = '#f1d59b'; x.fillText(T('扫码也来拆一只', 'Scan to unwrap'), qx + q / 2, qy + q + f * 1.45);
+  }
+  return c;
+}
+const inWeChat = /MicroMessenger/i.test(navigator.userAgent), JPG = 'jplusone-christmas.jpg'; let shot = null;
+$('save').onclick = () => {
+  const url = compose().toDataURL('image/jpeg', 0.92), bin = atob(url.split(',')[1]), a8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a8[i] = bin.charCodeAt(i);
+  const blob = new Blob([a8], { type: 'image/jpeg' });
+  if (!inWeChat && !matchMedia('(pointer: coarse)').matches) return saveFile(blob);      // 电脑上直接下载
+  // 手机上弹出成品图：长按就能保存或转发（微信里不能直接下载，只能长按）
+  try { shot = new File([blob], JPG, { type: 'image/jpeg' }); } catch (e) { shot = null; }
+  $('shotImg').src = url; $('share').hidden = inWeChat || !(shot && navigator.canShare && navigator.canShare({ files: [shot] })); $('shot').classList.add('on');
 };
+function saveFile(blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = JPG; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+$('share').onclick = () => { if (shot) navigator.share({ files: [shot] }).catch(() => {}); };
+$('shotX').onclick = () => { $('shot').classList.remove('on'); touched(); };
 
 /* —— 鼠标 / 触摸 / 键盘 —— */
 let P0 = null;
@@ -1360,7 +1430,7 @@ addEventListener('keydown', e => {
 });
 
 addEventListener('resize', resize); resize(); setLang();
-if (TEST) window.__x = { api, show, begin, A, setStage, step(ms, n = 1) { for (let i = 0; i < n; i++) frame(last + ms); }, quiet(ms, n) { for (let i = 0; i < n; i++) { const t = (last += ms) / 1000; stepShow(ms / 1000, t); } }, get hung() { return hung; }, get stage() { return stage; }, get last() { return last; }, giftScreen, handleHands, cam() { landmarker = {}; autoPlay = false; hint(); } };
+if (TEST) window.__x = { Sound, api, show, begin, A, setStage, step(ms, n = 1) { for (let i = 0; i < n; i++) frame(last + ms); }, quiet(ms, n) { for (let i = 0; i < n; i++) { const t = (last += ms) / 1000; stepShow(ms / 1000, t); } }, get hung() { return hung; }, get stage() { return stage; }, get last() { return last; }, giftScreen, handleHands, cam() { landmarker = {}; autoPlay = false; hint(); } };
 else requestAnimationFrame(frame);
 
 </script>
