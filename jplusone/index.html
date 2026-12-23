@@ -81,13 +81,9 @@ const BAG_DATA = {"him": {"img": "img/him.webp", "a": "img/him_a.webp", "b": "im
 "celine": {"img": "img/celine.webp", "a": "img/celine_a.webp", "b": "img/celine_b.webp"},
 "togo": {"img": "img/togo.webp", "a": "img/togo_a.webp", "b": "img/togo_b.webp"}};
 /* 音乐和音效，由 sound.py 合成 */
-const AUDIO_DATA = {"bag": "audio/bag.mp3",
-"bgm": "audio/bgm.mp3",
-"finale": "audio/finale.mp3",
-"grow": "audio/grow.mp3",
-"hang": "audio/hang.mp3",
-"lid": "audio/lid.mp3",
-"star": "audio/star.mp3"};</script>
+const AUDIO_DATA = {"bgm": "audio/bgm.mp3",
+"dust": "audio/dust.mp3",
+"hang": "audio/hang.mp3"};</script>
 <script>
 /* =====================================================================
    ★ 要改内容，改这里就够了
@@ -1239,7 +1235,7 @@ const preload = () => Stage && Stage.load(ids()[0], BAGS[ids()[0]]).catch(() => 
    ===================================================================== */
 const Sound = (() => {
   let ac = null, out, bgmG, on = true, loading = false; const buf = {}, BEAT = 60 / 112, LOOP = 128 * BEAT;
-  const p = { stage: 0, phase: 'idle', formed: false, fin: false, hung: 0 };
+  const p = { phase: 'idle', hung: 0 };
   const bytes = async u => u.startsWith('data:') ? Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)).buffer : (await fetch(u)).arrayBuffer();
   const load = async k => { try { const d = await bytes(AUDIO_DATA[k]); buf[k] = await new Promise((r, j) => ac.decodeAudioData(d, r, j)); } catch (e) { console.warn('sound', k, e); } };
   // 浏览器要求点一下才能出声，所以在“开始”按钮里调用
@@ -1261,14 +1257,11 @@ const Sound = (() => {
   }
   // 每帧看一眼状态有没有变，变了就响
   function step() {
-    if (stage !== p.stage) { if (stage > p.stage && stage < 3) play(['', 'grow', 'star'][stage]); p.stage = stage; }
     if (show.phase !== p.phase) {
       const f = show.phase; p.phase = f;
-      if (f === 'lift') { duck(SOUND.music * .7, 1.5); p.formed = false; } else if (f === 'open') play('lid'); else if (f === 'away') duck(SOUND.music, 2); else if (f === 'idle') duck(SOUND.music, 1);
+      if (f === 'lift') { duck(SOUND.music * .7, 1.5); } else if (f === 'open') play('dust'); else if (f === 'away') duck(SOUND.music, 2); else if (f === 'idle') duck(SOUND.music, 1);
     }
-    if (show.phase === 'open' && !p.formed && show.clock > 1 + FX.span * .86) { p.formed = true; play('bag'); }
-    if (hung.length !== p.hung) { if (hung.length > p.hung && !finale) play('hang', 1, [1, 1.1225, 1.4983][hung.length - 1] || 1); p.hung = hung.length; }   // 前三只一声比一声高，第四只直接接收尾
-    if (finale !== p.fin) { p.fin = finale; if (finale) play('finale'); }
+    if (hung.length !== p.hung) { if (hung.length > p.hung) play('hang', 1, [1, 1.1225, 1.4983, 2][hung.length - 1] || 1); p.hung = hung.length; }   // 一只比一只高
   }
   const icon = () => { const b = $('snd'); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? T('关闭声音', 'Mute') : T('打开声音', 'Unmute')); };
   function toggle() { on = !on; if (started) start(); if (out) out.gain.setTargetAtTime(on ? SOUND.volume : 0, ac.currentTime, .06); icon(); }
