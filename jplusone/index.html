@@ -809,20 +809,34 @@ function rubInfo() {                          // 返回 [连续捏合了多久(m
    拆礼物：食指 指着选盒 → 捏住往上提 开盒 → 张手左右移 扫光 / 快速一挥 散开 → 握拳 收回树上 */
 const G2S = { open: 1, one: 2, circle: 3, two: 4 };
 let pinchY = null, handPrev = null, lostT = 0;
+/* 捏合：只看拇指尖和食指尖的距离（除以手掌大小），另外三根手指什么姿势都行。
+   on 捏住 / off 松开，两个门槛隔开，手抖不会断；lift 往上提多少算打开（几分之一个手掌）；hold 捏住不动几毫秒也打开 */
+const PINCH = { on: 0.42, off: 0.68, lift: 0.7, hold: 1300 };
+const pin = { down: false, n: 0, y: 0, t: 0, armed: true, x: null };
+function pinchOf(h, now) {
+  const as = video.videoWidth ? video.videoWidth / video.videoHeight : 4 / 3, d = (a, b) => Math.hypot((h[a].x - h[b].x) * as, h[a].y - h[b].y);
+  const palm = Math.max(d(0, 9), d(5, 17) * 1.4, 1e-4), q = d(4, 8) / palm, folded = d(8, 0) < d(5, 0) * 1.02;      // folded：食指收在掌心里，是握拳
+  const hit = pin.down ? q < PINCH.off : q < PINCH.on && !folded, y = (h[4].y + h[8].y) / 2;
+  if (hit !== pin.down) { if (!pin.n) { pin.y = y; pin.t = now; } if (++pin.n >= (pin.down ? 3 : 2)) { pin.down = hit; pin.n = 0; } } else pin.n = 0;   // 捏住连续 2 帧、松开连续 3 帧才算
+  if (!pin.down && !folded && q > PINCH.off) pin.armed = true;                                                          // 握拳收包以后，手要先张开过，才能捏下一个
+  return { q, y, palm, folded };
+}
 function handleHands(hs, now) {
   saltActive = false;
   if (!hs.length) {
     hist = []; cand = null; handPrev = null;
-    if (pinchY !== null && now - lostT > 700) { pinchY = null; api.release(); }   // 手离开画面也会继续打开
+    if (now - lostT > 250) { pin.down = false; pin.n = 0; pin.x = null; }
+    if (pinchY !== null && now - lostT > 400) { pinchY = null; api.release(); }   // 手离开画面也会继续打开
     return;
   }
   lostT = now; touched();
-  const h = hs[0], pose = poseOf(h); record(h, pose, now);
+  const h = hs[0], pose = poseOf(h); record(h, pose, now); const pc = pinchOf(h, now);
   const px = 1 - h[9].x, py = h[9].y;
   // 静态手势：连续几帧才算
   const g = pose; if (g === cand) candN++; else { cand = g; candN = 1; }
 
   if (show.phase === 'bag') {                         // 正在看包
+    pin.armed = false;
     const X = clamp((px - 0.5) * 1.35 + 0.5), Y = clamp((py - 0.5) * 1.35 + 0.5);
     if (handPrev && now > handPrev.t) { const k = 1000 / (now - handPrev.t); api.light(X * W, Y * H, (X - handPrev.X) * W * k, (Y - handPrev.Y) * H * k); }
     handPrev = { X, Y, t: now };
@@ -831,13 +845,20 @@ function handleHands(hs, now) {
   }
   handPrev = null;
   if (show.phase === 'lift') {                        // 捏着丝带往上提
-    if (pinchY !== null) { api.lift((pinchY - py) / 0.22); if (pose === 'open' && candN > 4) { pinchY = null; api.release(); } }
+    if (pinchY !== null) {
+      pinchY = Math.max(pinchY, pc.y);                // 手先往下沉一点也没关系，从最低处算起
+      api.lift((pinchY - pc.y) / Math.min(0.14, pc.palm * PINCH.lift));
+      if (!pin.down || now - pin.t > PINCH.hold) api.release();     // 松手，或者捏住不动，盒子也会打开
+      if (!show.held) pinchY = null;
+    }
     return;
   }
   if (show.phase !== 'idle') return;
   if (stage >= 4 && A.gift > 0.9 && !finale) {        // 选盒
-    if (pose === 'one' || pose === 'bunch' || pose === 'two') { const k = api.nearest((clamp((1 - h[8].x - 0.5) * 1.5 + 0.5)) * W); if (pose !== 'bunch') hover = k; else if (hover < 0) hover = k; }
-    if (pose === 'bunch' && candN === 6 && hover >= 0) { pinchY = py; api.grab(hover); }
+    if (!pin.down && !pc.folded && (pc.q > PINCH.off || hover < 0)) {      // 手指张开时跟着食指选；快捏上时锁定，不会跳到旁边的盒子
+      const x = 1 - h[8].x; pin.x = pin.x === null ? x : pin.x + (x - pin.x) * 0.5; hover = api.nearest(clamp((pin.x - 0.5) * 1.5 + 0.5) * W);
+    }
+    if (pin.down && pin.armed && hover >= 0) { pinchY = pin.y; pin.x = null; api.grab(hover); }
     return;
   }
   if (finale) { if (pose === 'open' && candN === 30) api.again(); return; }
@@ -1354,7 +1375,7 @@ function hint() {
   else if (show.phase === 'lift' && show.held) h = cam ? T('捏住，往上提', 'Pinch and lift') : T('往上拖，把盒子打开', 'Drag up to open');
   else if (show.phase === 'bag') h = cam ? T('张手左右移看光泽，快挥散开，握拳收到树上', 'Move your palm for light, swipe to scatter, fist to hang it') : T('滑动看光泽，快划散开，点一下收到树上', 'Slide for light, swipe to scatter, tap to hang it');
   else if (show.phase !== 'idle') h = '';
-  else if (stage >= 4) h = cam ? T('食指选一个礼盒，捏住往上提', 'Point at a gift, then pinch and lift') : T('点一个礼盒，或者按住往上拖', 'Tap a gift, or hold and drag up');
+  else if (stage >= 4) h = cam ? T('食指选一个礼盒，拇指和食指捏住，往上提', 'Point at a gift, pinch with thumb and finger, then lift') : T('点一个礼盒，或者按住往上拖', 'Tap a gift, or hold and drag up');
   else if (cam && !autoPlay) h = [T('张开手掌，长出圣诞树', 'Open your palm to grow the tree'), T('竖起食指，点亮星星', 'Raise one finger to light the star'), T('食指画个圈，挂上彩灯', 'Draw a circle to string the lights'), T('比个耶，礼物来了', 'Make a V for gifts')][stage];
   $('hint').textContent = h;
 }
