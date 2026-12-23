@@ -81,19 +81,13 @@ const BAG_DATA = {"him": {"img": "img/him.webp", "a": "img/him_a.webp", "b": "im
 "celine": {"img": "img/celine.webp", "a": "img/celine_a.webp", "b": "img/celine_b.webp"},
 "togo": {"img": "img/togo.webp", "a": "img/togo_a.webp", "b": "img/togo_b.webp"}};
 /* 音乐和音效，由 sound.py 合成 */
-const AUDIO_DATA = {"away": "audio/away.mp3",
-"bag": "audio/bag.mp3",
+const AUDIO_DATA = {"bag": "audio/bag.mp3",
 "bgm": "audio/bgm.mp3",
 "finale": "audio/finale.mp3",
-"gifts": "audio/gifts.mp3",
-"grab": "audio/grab.mp3",
 "grow": "audio/grow.mp3",
 "hang": "audio/hang.mp3",
 "lid": "audio/lid.mp3",
-"lights": "audio/lights.mp3",
-"star": "audio/star.mp3",
-"stir": "audio/stir.mp3",
-"tick": "audio/tick.mp3"};</script>
+"star": "audio/star.mp3"};</script>
 <script>
 /* =====================================================================
    ★ 要改内容，改这里就够了
@@ -1232,7 +1226,7 @@ const api = {
     if (show.phase !== 'bag') return;
     const [wx, wy] = Stage.toWorld(x, y), fy = FLOOR(); show.lampT = [wx * 1.25, wy - fy + .25]; show.user = 1;
     const U = Stage.U, sp = Math.hypot(vx, vy) / U;
-    if (sp > 2.6) Sound.stir(), Stage.stir(wx, wy - fy, Math.max(-7, Math.min(7, vx / U)), Math.max(-7, Math.min(7, -vy / U)));
+    if (sp > 2.6) Stage.stir(wx, wy - fy, Math.max(-7, Math.min(7, vx / U)), Math.max(-7, Math.min(7, -vy / U)));
   },
   putAway() { if (show.phase === 'bag') { show.phase = 'away'; show.out = 0.0001; $('cap').classList.remove('on'); hint(); } },
   again() { if (!finale) return; finale = false; $('end').classList.remove('on'); hung.length = 0; taken = [0, 0, 0, 0]; round++; A.gift = 0; A.deer = 0; stage = 4; touched(); hint(); preload(); },
@@ -1244,8 +1238,8 @@ const preload = () => Stage && Stage.load(ids()[0], BAGS[ids()[0]]).catch(() => 
    声音：背景音乐循环 + 跟着动作走的音效。音频由 sound.py 合成，旋律是公有领域圣诞歌
    ===================================================================== */
 const Sound = (() => {
-  let ac = null, out, bgmG, on = true, loading = false; const buf = {}, lastAt = {}, BEAT = 60 / 112, LOOP = 128 * BEAT;
-  const p = { stage: 0, phase: 'idle', formed: false, fin: false, hung: 0, hover: -1 };
+  let ac = null, out, bgmG, on = true, loading = false; const buf = {}, BEAT = 60 / 112, LOOP = 128 * BEAT;
+  const p = { stage: 0, phase: 'idle', formed: false, fin: false, hung: 0 };
   const bytes = async u => u.startsWith('data:') ? Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)).buffer : (await fetch(u)).arrayBuffer();
   const load = async k => { try { const d = await bytes(AUDIO_DATA[k]); buf[k] = await new Promise((r, j) => ac.decodeAudioData(d, r, j)); } catch (e) { console.warn('sound', k, e); } };
   // 浏览器要求点一下才能出声，所以在“开始”按钮里调用
@@ -1262,27 +1256,25 @@ const Sound = (() => {
   }
   function wake() { if (ac && ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); }
   function duck(v, sec) { if (bgmG) bgmG.gain.setTargetAtTime(v, ac.currentTime, sec / 3); }
-  function play(k, v = 1, rate = 1, gap = 0) {
-    if (!ac || !buf[k] || ac.state !== 'running') return; const n = ac.currentTime; if (gap && n - (lastAt[k] || -9) < gap) return; lastAt[k] = n;
-    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.playbackRate.value = rate; g.gain.value = v * SOUND.effects; s.connect(g); g.connect(out); s.start(); if (TEST) (window.__snd = window.__snd || []).push(k);
+  function play(k, v = 1, rate = 1) {
+    if (!ac || !buf[k] || ac.state !== 'running') return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.playbackRate.value = rate; g.gain.value = v * SOUND.effects; s.connect(g); g.connect(out); s.start(); if (TEST) (window.__snd = window.__snd || []).push(k);
   }
   // 每帧看一眼状态有没有变，变了就响
   function step() {
-    if (stage !== p.stage) { if (stage > p.stage && stage < 5) play(['', 'grow', 'star', 'lights', 'gifts'][stage]); p.stage = stage; }
-    if (hover !== p.hover) { if (hover >= 0 && show.phase === 'idle') play('tick', .6, 1 + hover * .12, .12); p.hover = hover; }
+    if (stage !== p.stage) { if (stage > p.stage && stage < 3) play(['', 'grow', 'star'][stage]); p.stage = stage; }
     if (show.phase !== p.phase) {
       const f = show.phase; p.phase = f;
-      if (f === 'lift') { play('grab'); duck(SOUND.music * .45, .8); p.formed = false; } else if (f === 'open') play('lid'); else if (f === 'away') { play('away'); duck(SOUND.music, 2); } else if (f === 'idle') duck(SOUND.music, 1);
+      if (f === 'lift') { duck(SOUND.music * .7, 1.5); p.formed = false; } else if (f === 'open') play('lid'); else if (f === 'away') duck(SOUND.music, 2); else if (f === 'idle') duck(SOUND.music, 1);
     }
     if (show.phase === 'open' && !p.formed && show.clock > 1 + FX.span * .86) { p.formed = true; play('bag'); }
-    if (hung.length !== p.hung) { if (hung.length > p.hung) play('hang', 1, [1, 1.1225, 1.2599, 1.4983][hung.length - 1] || 1); p.hung = hung.length; }   // 四只包，四个音往上走
+    if (hung.length !== p.hung) { if (hung.length > p.hung && !finale) play('hang', 1, [1, 1.1225, 1.4983][hung.length - 1] || 1); p.hung = hung.length; }   // 前三只一声比一声高，第四只直接接收尾
     if (finale !== p.fin) { p.fin = finale; if (finale) play('finale'); }
   }
   const icon = () => { const b = $('snd'); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? T('关闭声音', 'Mute') : T('打开声音', 'Unmute')); };
   function toggle() { on = !on; if (started) start(); if (out) out.gain.setTargetAtTime(on ? SOUND.volume : 0, ac.currentTime, .06); icon(); }
   document.addEventListener('visibilitychange', () => { if (!ac) return; document.hidden ? ac.suspend().catch(() => {}) : wake(); });   // 切到后台就停
   for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, wake, true);
-  return { start, step, toggle, icon, stir: () => play('stir', .8, .95 + Math.random() * .1, .7), get state() { return { ctx: ac && ac.state, on, bufs: Object.keys(buf).length, music: bgmG && bgmG.gain.value, out: out && out.gain.value }; }, tap: n => out.connect(n), get ac() { return ac; } };
+  return { start, step, toggle, icon, get state() { return { ctx: ac && ac.state, on, bufs: Object.keys(buf).length, music: bgmG && bgmG.gain.value, out: out && out.gain.value }; }, tap: n => out.connect(n), get ac() { return ac; } };
 })();
 
 function hangPos(n) {                                  // 树上第 n 个挂点 → 世界坐标
