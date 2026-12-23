@@ -121,7 +121,7 @@ const FX = {
   dust: MODE === 'phone' ? 30000 : 60000,   // 金粉数量
   bright: MODE === 'phone' ? .8 : .7,
 };
-const SOUND = { volume: 1, music: .5, effects: .9 };   // 总音量 / 背景音乐 / 音效，0 到 1
+const SOUND = { volume: 2, music: .5, effects: .9 };   // 总音量（可以大于 1，出口有限幅）/ 背景音乐 / 音效
 const SPEED = MODE === 'phone' ? 2.3 : 1.25;    // 开场长树的快慢
 const IDLE = MODE === 'screen' ? 25 : 0;        // 大屏没人玩多少秒后自己演示，0 = 不自动
 
