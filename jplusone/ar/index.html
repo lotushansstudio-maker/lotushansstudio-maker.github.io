@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="打开摄像头，金粉在你手上聚成一只真包。">
+<meta property="og:title" content="嘉一奢品 金粉试包">
+<meta property="og:description" content="打开摄像头，金粉在你手上聚成一只真包。">
+<meta property="og:image" content="https://lotushansstudio-maker.github.io/jplusone/ar/og.jpg">
+<meta property="og:url" content="https://lotushansstudio-maker.github.io/jplusone/ar/">
+<title>嘉一奢品 金粉试包</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css"></head>
+<body data-mode="show">
+<main id="stage">
+  <video id="video" playsinline muted></video>
+  <canvas id="haze" width="24" height="40"></canvas>
+  <canvas id="cap" width="16" height="9"></canvas>
+  <img id="photo" alt="你选的照片">
+  <canvas id="gl" tabindex="0" aria-label="金粉聚成的黑色菱格口盖包。左右拖动可以转动，方向键也可以。"></canvas>
+  <div id="dim" aria-hidden="true"><span>宽 19.7 厘米</span></div>
+</main>
+<header><b>嘉一奢品</b><span><button id="mute" type="button">声音 开</button><button id="back" type="button">返回</button></span></header>
+<section id="intro"><h1>香奈儿 迷你口盖包</h1><p>宽 19.7、高 14.5、厚 8 厘米。</p></section>
+<p id="tip" role="status"></p>
+<div id="load"><i></i><span></span></div>
+<footer>
+  <div class="row live" id="holds" role="group" aria-label="怎么拿"><button type="button" data-hold="grip">提着</button><button type="button" data-hold="palm">托着</button></div>
+  <div class="row" id="fit"><span>手长</span><button type="button" id="less" aria-label="手长减少">−</button><output id="len"></output><button type="button" id="more" aria-label="手长增加">+</button></div>
+  <div class="row" id="acts">
+    <button type="button" class="main" id="cam">放到我手上</button>
+    <label class="alt" for="file">用照片试</label><input id="file" type="file" accept="image/*">
+    <button type="button" class="alt live" id="round">转一圈</button>
+    <button type="button" class="main live" id="snap">拍一张</button>
+    <button type="button" class="alt live" id="tune" aria-expanded="false">对大小</button>
+    <button type="button" class="alt live" id="flip">前后镜头</button>
+  </div>
+  <small id="note">摄像头画面只在你的手机上处理，不会上传。<br>二手商品展示，与品牌官方无关。</small>
+</footer>
+<dialog id="shot"><img alt="试包照片"><p>长按图片可以保存</p><button type="button">关闭</button></dialog>
+<script src="sound.js"></script>
+<script type="module" src="app.js"></script>
+</body></html>
