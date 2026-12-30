@@ -1,52 +1,54 @@
-// 真 3D 收藏柜：手指一推或点一下，柜门自己开完就撤掉；四个柜子首尾相接，左右都能一直划。灯光和影子在 Blender 里烘焙好，商品按浮雕鼓起来
-// t 是推门的进度（0 关，1 开），s 是停在第几个柜子（一直往右会从 3 接回 0）
+// 真 3D 收藏柜：手指往下滑，镜头一路跟着走。推门，看包柜（左右划，循环），柜子自己的抽屉拉出来是珠宝，镜头探进去一件一件看，再移到旁边那格抽屉，里面是摇表器和手表。灯光和影子在 Blender 里烘焙好，商品按浮雕鼓起来
+// t 是走到哪一步（0 关门，1 包柜，2 拉开抽屉，3 探进抽屉看完，4 旁边的手表抽屉），s 是停在第几个柜子（4 个位置放两个柜子各两份，两边才能一直划）
 import {WebGLRenderer,Color,Scene,Group,Mesh,Points,PerspectiveCamera,ShaderMaterial,BufferGeometry,PlaneGeometry,BufferAttribute,TextureLoader,WebGLRenderTarget,Vector2,Vector3,Raycaster,NoColorSpace,LinearSRGBColorSpace,LinearFilter,LinearMipmapLinearFilter,DoubleSide,AdditiveBlending,CustomBlending,OneFactor,OneMinusSrcAlphaFactor} from './lib/three.js';
 const V=(x,y,z)=>new Vector3(x,z,-y), clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{ t=clamp(t); return t*t*t*(t*(t*6-15)+10); }, span=(t,a,b)=>ease((t-a)/(b-a)), damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt));
-const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, P=6.8, N=4, mod=x=>((x%N)+N)%N, near4=(i,x)=>i+N*Math.round((x-i)/N);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, P=6.8, N=4, ZD=1.25, DX=1.65, HW=ZD+.36, OUT=7.87, mod=x=>((x%N)+N)%N, near4=(i,x)=>i+N*Math.round((x-i)/N);
 
 /* 每个柜子一盏总灯；第一个柜子开门时从上往下亮 */
 const LIGHT=`
-uniform float lit[4];uniform float side,level,spotI,rise,day;uniform vec3 spot,bg;
-float lamp(vec3 p){if(p.z>.2||p.y>13.1)return 1.;float c=mod(floor(p.x/${P.toFixed(1)}+.5)+.01,4.);float on=lit[int(c)];if(c<.5)on*=smoothstep(0.,1.,rise*2.6-(12.9-p.y)*.147);return on;}
+uniform float lit[4];uniform float wl[4];uniform vec2 dr[4];uniform float wo,ux,rf,wg;bool inW(vec3 p){return wo>.5&&abs(p.x-ux)<1.45&&p.y>1.29&&p.y<2.1&&p.z<2.42;}uniform float side,level,spotI,rise,day;uniform vec3 spot,bg;
+float lamp(vec3 p){if(inW(p)){vec2 q=vec2(p.x-ux,p.z);float v=.2;for(int i=0;i<4;i++){float R=i==3?.95:.44;v=max(v,wl[i]*(1.-smoothstep(R,R*2.3,length(q-dr[i]))));}return v;}if(p.z>.2||p.y>13.1)return 1.;float c=mod(floor(p.x/${P.toFixed(1)}+.5)+.01,4.);float on=lit[int(c)];if(c<.5)on*=smoothstep(0.,1.,rise*2.6-(12.9-p.y)*.147);return on;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 vec3 room(vec3 k,vec3 w,vec3 p){k*=mix(vec3(1.),vec3(.62,.48,.62),smoothstep(.10,.34,k.r-k.g));float on=lamp(p);vec3 d=p-spot;float s=exp(-dot(d,d)*.34)*spotI;
  vec3 n=k*mix(.05,1.,on)*(1.+s*.8)+k*k*s*.3;float hi=max(n.r,max(n.g,n.b));n*=(1.-.3*smoothstep(.5,1.1,hi))*level;
- w=max(w,vec3(.40,.33,.26));vec3 a=mix(bg,w*mix(.86,1.,on)*(1.+s*.1),level);return mix(n,a,day);}`;
+ if(inW(p)){if(w.r-w.g<.09)w=max(w,vec3(.46,.39,.32));}else if(p.z<.2)w=max(w,vec3(.40,.33,.26));else if(w.r-w.g<.09)w=max(w,vec3(.60,.55,.48));vec3 a=mix(bg,w*mix(.86,1.,on)*(1.+s*.1),level);return mix(n,a,day);}`;
 const VS=`varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 
+// 摇表器一大三小，最后一个是放主表的大表仓：左右，高低，半径，转多快（正负是方向）
+const DRUM=[[-.8,5.93,.34,.16],[0,5.93,.34,-.18],[.8,5.93,.34,.2],[0,7.10,.64,.14]];
 const NIGHT=new Vector3(.027,.008,.011), DAY=new Vector3(.902,.863,.804);
-export function mount({root,Look,Snd,busy,pick,turned}){
+export function mount({chose,root,Look,Snd,busy,pick,turned}){
 const canvas=root.querySelector('canvas'), shade=root.querySelector('.shade'), pin=root.querySelector('.pin'), says=[...root.querySelectorAll('.say')].map(e=>({e,a:+e.dataset.at}));
 const r=new WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'}); r.outputColorSpace=LinearSRGBColorSpace; r.setClearColor(0x070203,1);
 const scene=new Scene(), world=new Group(), camera=new PerspectiveCamera(30,1,.1,90), loader=new TextureLoader(); scene.add(world,camera);
 let dpr=Math.min(devicePixelRatio||1,2), W=1, H=1, slow=0;
 const rt=new WebGLRenderTarget(2,2,{minFilter:LinearFilter,magFilter:LinearFilter});
-const u={time:{value:0},side:{value:1},day:{value:0},bg:{value:new Vector3()},lit:{value:new Float32Array(4)},level:{value:0},rise:{value:0},spot:{value:new Vector3(0,7,0)},spotI:{value:0},key:{value:new Vector3(-3,14,8)},refl:{value:rt.texture},res:{value:new Vector2(1,1)}};
+const u={time:{value:0},side:{value:1},day:{value:0},bg:{value:new Vector3()},lit:{value:new Float32Array(4)},wl:{value:new Float32Array(4)},dr:{value:DRUM.map(d=>new Vector2(d[0],OUT-d[1]))},wg:{value:0},wo:{value:0},ux:{value:0},rf:{value:1},level:{value:0},rise:{value:0},spot:{value:new Vector3(0,7,0)},spotI:{value:0},key:{value:new Vector3(-3,14,8)},refl:{value:rt.texture},res:{value:new Vector2(1,1)}};
 const tex=f=>{ let t; const p=new Promise((ok,no)=>{ t=loader.load('film/'+f,ok,undefined,()=>no(Error(f))); }); t.colorSpace=NoColorSpace; t.minFilter=LinearMipmapLinearFilter; t.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy()); t.ready=p; return t; };
 /* 黑白两套贴图：只下当前这一套，换颜色时再下另一套，下好了才慢慢变过去 */
 const pairs=[], wanted=new Set([Look.now]); let dayTo=Look.now==='w'?1:0; u.day.value=dayTo;
 const pair=name=>{ const got={}, q={k:{value:null},w:{value:null},load:l=>got[l]??=(()=>{ const t=tex(l+'_'+name+'.webp'), o=l==='k'?'w':'k'; q[l].value=t; q[o].value??=t; return t.ready.then(()=>r.initTexture(t)); })()}; q.ready=Promise.all([...wanted].map(q.load)); pairs.push(q); return q; };
 Look.on(l=>{ wanted.add(l); Promise.all(pairs.map(q=>q.load(l))).then(()=>{ if(Look.now===l) dayTo=l==='w'?1:0; }).catch(e=>console.error(e)); });
 const get=f=>fetch('film/'+f).then(x=>{ if(!x.ok) throw Error(f); return x.json(); });
-const baked=(map,op)=>new ShaderMaterial({side:DoubleSide,transparent:!!op,uniforms:{...u,mk:map.k,mw:map.w,op:op||{value:1}},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw;uniform float op;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<-.002)discard;vec3 c=room(texture2D(mk,vUv).rgb,texture2D(mw,vUv).rgb,vec3(vW.x,vW.y*side,vW.z));gl_FragColor=vec4(c+(hash(gl_FragCoord.xy)-.5)/200.,op);}`});
+const baked=(map,op,tray=0)=>new ShaderMaterial({side:DoubleSide,transparent:!!op,uniforms:{...u,mk:map.k,mw:map.w,op:op||{value:1},tray:{value:tray}},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw;uniform float op,tray;varying vec2 vUv;varying vec3 vW;${LIGHT}
+ void main(){if(side<0.&&vW.y>.002)discard;vec3 N=normalize(cross(dFdx(vW),dFdy(vW)));float b=tray<.5&&abs(N.y)>.8?3.2:0.;vec3 A=texture2D(mk,vUv,b).rgb,B=texture2D(mw,vUv,b).rgb;if(tray>.5&&abs(abs(vW.x-ux-1.65)-1.65)<1.44&&vW.y<${ZD.toFixed(2)}+.2){float l=dot(B,vec3(.4,.4,.2));B=mix(B,vec3(.36,.075,.09)*(.75+l*.5),1.-smoothstep(.06,.16,B.r-B.g));}if(tray>.5){float n=hash(floor(vUv*1900.));A*=.88+.24*n;B*=.95+.10*n;}vec3 c=room(A,B,vec3(vW.x,vW.y*side,vW.z+tray*.5));gl_FragColor=vec4(c+(hash(gl_FragCoord.xy)-.5)/200.,op);}`});
 const floorM=map=>new ShaderMaterial({uniforms:{...u,mk:map.k,mw:map.w},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw,refl;uniform vec2 res;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){vec3 c=mix(texture2D(mk,vUv).rgb*level,texture2D(mw,vUv).rgb,day);vec2 q=gl_FragCoord.xy/res;vec3 l=vec3(0.);float a=hash(gl_FragCoord.xy)*6.283;for(int i=0;i<6;i++){float f=(float(i)+.5)/6.,b=a+float(i)*2.4;l+=texture2D(refl,q+vec2(cos(b),sin(b)*2.2)*sqrt(f)*.008).rgb;}l/=6.;gl_FragColor=vec4(mix(c+l*.42,mix(c,l,.1),day),1.);}`});
+ void main(){vec3 c=mix(texture2D(mk,vUv).rgb*level,texture2D(mw,vUv).rgb,day);vec2 q=gl_FragCoord.xy/res;vec3 l=vec3(0.);float a=hash(gl_FragCoord.xy)*6.283;for(int i=0;i<6;i++){float f=(float(i)+.5)/6.,b=a+float(i)*2.4;l+=texture2D(refl,q+vec2(cos(b),sin(b)*2.2)*sqrt(f)*.008).rgb;}l/=6.;gl_FragColor=vec4(mix(c+l*.42*rf,mix(c,l,.1*rf),day),1.);}`});
 const trimM=()=>new ShaderMaterial({uniforms:{...u},vertexShader:VS,fragmentShader:`varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<-.002)discard;vec3 p=vec3(vW.x,vW.y*side,vW.z);float on=lamp(p-vec3(0.,0.,.4));float g=pow(.5+.5*sin(p.x*1.1+p.y*.8-cameraPosition.x*.9-cameraPosition.y*.7),4.);vec3 d=p-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.70,.48,.25)*(.14+.42*on+.5*g*on+s*.4)*level,mix(bg,vec3(.72,.55,.34)*(.8+.42*g),level),day),1.);}`});
+ void main(){if(side<0.&&vW.y>.002)discard;vec3 p=vec3(vW.x,vW.y*side,vW.z);float on=lamp(inW(p)?p:p-vec3(0.,0.,.4));float g=pow(.5+.5*sin(p.x*1.1+p.y*.8-cameraPosition.x*.9-cameraPosition.y*.7),4.);vec3 d=p-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.70,.48,.25)*(.14+.42*on+.5*g*on+s*.4)*level,mix(bg,vec3(.72,.55,.34)*(.8+.42*g),level),day),1.);}`});
 const decal=(map,w,h,parent,op)=>{ const o=new Mesh(new PlaneGeometry(w,h),new ShaderMaterial({transparent:true,depthWrite:false,side:DoubleSide,uniforms:{...u,map:{value:map},op,sweep:{value:-2},off:{value:new Vector2()},rep:{value:new Vector2(1,1)}},vertexShader:VS,fragmentShader:`uniform sampler2D map;uniform vec2 off,rep;uniform float op,sweep;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<0.)discard;float k=texture2D(map,off+vUv*rep).a;float g=.74+.26*sin(vW.x*1.1+vW.y*1.3+.6);float b=exp(-pow((vW.x+vW.y*.35-sweep)*1.1,2.));vec3 d=vW-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.93,.72,.46)*g*(.82+b*.75+s*.35)*level,vec3(.42,.10,.13)*(1.+b*.5+s*.3),day),k*op);}`})); parent.add(o); return o; };
+ void main(){if(side<0.&&vW.y>0.)discard;float k=texture2D(map,off+vUv*rep).a;float g=.74+.26*sin(vW.x*1.1+vW.y*1.3+.6);float b=exp(-pow((vW.x+vW.y*.35-sweep)*1.1,2.));vec3 d=vW-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.93,.72,.46)*g*(.82+b*.75+s*.35)*level,vec3(.42,.10,.13)*(1.+b*.5+s*.3),day),k*op);}`})); parent.add(o); return o; };
 
 /* 商品：所有照片走同一套光，gain 把不同来源的明暗拉到一起 */
 const blend={side:DoubleSide,transparent:true,blending:CustomBlending,blendSrc:OneFactor,blendDst:OneMinusSrcAlphaFactor}, items={};
-const relief=({id,h,r:ratio,g:gain=1,s:gloss=.35,d:depth=.2})=>{ const map=tex('i/'+id+'.webp'), nor=tex('i/'+id+'-n.webp'), g=new PlaneGeometry(h*ratio,h,40,40); g.translate(0,h/2,0);
- const m=new ShaderMaterial({...blend,uniforms:{...u,map:{value:map},nor:{value:nor},depth:{value:depth},gain:{value:gain},gloss:{value:gloss},near:{value:0}},
+const relief=({id,key,h,r:ratio,g:gain=1,s:gloss=.35,d:depth=.2})=>{ const map=tex('i/'+id+'.webp'), nor=tex('i/'+id+'-n.webp'), g=new PlaneGeometry(h*ratio,h,40,40); g.translate(0,h/2,0);
+ const m=new ShaderMaterial({...blend,uniforms:{...u,map:{value:map},nor:{value:nor},depth:{value:depth},gain:{value:gain},gloss:{value:gloss},near:{value:0},...(key?{key:{value:key}}:{})},
   vertexShader:`uniform sampler2D nor;uniform float depth;varying vec2 vUv;varying vec3 vW,vX,vY,vZ;void main(){vUv=uv;vec3 p=position;p.z+=texture2D(nor,uv).b*depth;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vX=normalize((modelMatrix*vec4(1.,0.,0.,0.)).xyz);vY=normalize((modelMatrix*vec4(0.,1.,0.,0.)).xyz);vZ=normalize((modelMatrix*vec4(0.,0.,1.,0.)).xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragmentShader:`uniform sampler2D map,nor;uniform vec3 key;uniform float gain,gloss,near;varying vec2 vUv;varying vec3 vW,vX,vY,vZ;${LIGHT}
   vec3 tone(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-  void main(){vec4 t=texture2D(map,vUv);if(t.a<.02||vW.y*side<-.002)discard;if(side<0.&&t.a<.5)discard;vec2 q=texture2D(nor,vUv).rg*2.-1.;vec3 N=normalize(vX*q.x*1.5+vY*q.y*1.5+vZ),P=vec3(vW.x,vW.y*side,vW.z);if(side<0.)N.y=-N.y;
-  float on=lamp(vec3(P.xy,0.));vec3 E=normalize(cameraPosition-P),a=pow(t.rgb,vec3(2.3))*gain,L=normalize(vec3(key.x+floor(P.x/${P.toFixed(1)}+.5)*${P.toFixed(1)},key.yz)-P),F=normalize(vec3(P.x+5.,P.y-1.,7.)-P);float d=max(dot(N,L)*.82+.18,0.),f=max(dot(N,F),0.);
+  void main(){vec4 t=texture2D(map,vUv);if(t.a<.02||(side<0.&&vW.y>.002))discard;if(side<0.&&t.a<.5)discard;vec2 q=texture2D(nor,vUv).rg*2.-1.;vec3 N=normalize(vX*q.x*1.5+vY*q.y*1.5+vZ),P=vec3(vW.x,vW.y*side,vW.z);if(side<0.)N.y=-N.y;
+  float on=lamp(inW(P)?P:vec3(P.xy,0.));vec3 E=normalize(cameraPosition-P),a=pow(t.rgb,vec3(2.3))*gain,L=normalize(vec3(key.x+floor(P.x/${P.toFixed(1)}+.5)*${P.toFixed(1)},key.yz)-P),F=normalize(vec3(P.x+5.,P.y-1.,7.)-P);float d=max(dot(N,L)*.82+.18,0.),f=max(dot(N,F),0.);
   float s=pow(max(dot(N,normalize(L+E)),0.),42.)*gloss,s2=pow(max(dot(N,normalize(F+E)),0.),26.)*gloss*.6;vec3 kc=vec3(1.,.88,.74),fc=vec3(1.,.66,.54),e=P-spot;float sp=exp(-dot(e,e)*.34)*spotI+near*.35;
   // 顶灯从上往下弱，脚边压一点暗，和柜子里的光对上
   float top=mix(.74,1.1,vUv.y)*mix(.72,1.,smoothstep(0.,.09,vUv.y));
@@ -59,8 +61,37 @@ const geom=d=>{ const g=new BufferGeometry(); g.setAttribute('position',new Buff
 const add=(g,m,p=world)=>{ const o=new Mesh(g,m); p.add(o); return o; };
 async function cabinet(i){ const g=new Group(); g.position.x=i*P; const map=pair(`body${i}`), geo=await get(`geo${i}.json`), all=[]; await map.ready;
  for(const row of lay[i].rows) for(const it of row.items){ const m=relief(it); m.position.copy(V(it.x,.42,it.z)); m.userData={...it,cab:i,home:m.position.clone(),near:0}; all.push(m); }
- await Promise.all(all.map(m=>m.ready)); add(geom(geo['body'+i]),baked(map),g); add(geom(geo['trim'+i]),trimM(),g); for(const m of all){ items[m.name]=m; g.add(m); r.initTexture(m.material.uniforms.map.value); r.initTexture(m.material.uniforms.nor.value); }
- g.visible=false; world.add(g); cabs[i]=g; have[i]=1; }
+ await Promise.all(all.map(m=>m.ready)); const dr=new Group(), dl=new Group(); g.add(dr,dl); { const m=baked(map), n=trimM(), [a,b0]=split(geo['body'+i],isFront), [c,e0]=split(geo['trim'+i],isFront), [a1,b]=split(b0,isLeft), [c1,e]=split(e0,isLeft); add(geom(a1),m,dl); add(geom(c1),n,dl); add(geom(b),m,g); add(geom(e),n,g); add(geom(a),m,dr); add(geom(c),n,dr); } for(const m of all){ items[m.name]=m; g.add(m); r.initTexture(m.material.uniforms.map.value); r.initTexture(m.material.uniforms.nor.value); }
+ g.visible=false; world.add(g); cabs[i]=g; have[i]=1; fronts[i]=[dr,dl];
+ // 同一个柜子再放一份在另一边，左右都能一直划
+ const c=g.clone(); for(const o of c.children) if(o.name){ const a=items[o.name], q=a.material.uniforms; a.material.uniforms={}; o.material=a.material.clone(); a.material.uniforms=q; o.material.uniforms={...q,near:{value:0}}; o.userData={...a.userData,cab:i+2,home:a.userData.home.clone()}; o.name+='~'; items[o.name]=o; } world.add(c); fronts[i+2]=[dr,dl].map(o=>c.children[g.children.indexOf(o)]); cabs[i+2]=c; have[i+2]=1; }
+
+// 柜子最下面的两个抽屉面，从柜身里拆出来，才能跟着抽屉往外走
+const isFront=(x,y,z)=>y>.36&&y<1.9&&z>.05&&x>.05&&x<3.24, isLeft=(x,y,z)=>isFront(-x,y,z);
+const split=(d,f)=>{ const A=[], B=[]; for(let k=0;k<d.i.length;k+=3){ const q=[d.i[k],d.i[k+1],d.i[k+2]]; (q.every(v=>f(d.p[v*3],d.p[v*3+1],d.p[v*3+2]))?A:B).push(...q); } return [{...d,i:A},{...d,i:B}]; };
+
+/* 手表抽屉：一大三小四个摇表器，平放在抽屉里，每个自己转，表跟着表枕走。大的放主表 */
+const WATCH=[['daytona',750/1391,.72,4.3],['sub',772/1392,.95,4.4],['ap',941/1600,.85,4.35],['nautilus',749/1232,.8,4.3],['dj',726/1390,.8,4.4],['gmt',772/1386,.95,4.3],['aqua',717/1197,1,4.2]], CM=.079; // CM：柜子里 1 厘米画多大，包、手表、珠宝都用这一把尺
+const low=new Group(), winder={g:new Group(),box:new Group(),mod:[],sl:[0,0,0,0],pads:[],w:[],ang:[-.42,.66,-.2,1.17,.3,-.7,.5],stop:'',glass:[],sw:{value:-2}}, chest={g:new Group(),box:new Group(),j:[]}, fronts=[]; let haveW=false, haveD=false;
+// 珠宝：名字，高，左右，前后，宽高比，亮度
+const JEWEL=[['alhambra',0.5031,-1.091,0.5,1.0206,0.8],['vcad',0.5032,-0.364,0.5,1.0205,0.55],['mop',0.5036,0.364,0.5,1.0197,0.5],['hw',0.4834,1.091,0.5,1.0133,0.5],['bzero',0.2134,-1.164,1.23,0.8885,0.5],['bz3',0.2196,-0.582,1.23,0.8276,0.5],['love',0.1502,0.0,1.23,3.2613,0.34],['earring',0.1262,0.582,1.23,1.0016,0.42],['vring',0.2315,1.164,1.23,0.7848,0.5],['serpenti',0.5349,-1.091,1.92,0.8862,0.44],['viper',0.5328,-0.364,1.92,0.8897,0.5],['clou',0.3178,0.364,1.92,1.5413,0.4],['panther',0.5263,1.091,1.92,0.8706,0.52]];
+const warm=l=>Promise.all(l.map(m=>m.ready)).then(()=>{ for(const m of l){ r.initTexture(m.material.uniforms.map.value); r.initTexture(m.material.uniforms.nor.value); } });
+const hole=x=>{ const o=new Mesh(new PlaneGeometry(3.14,1.5),new ShaderMaterial({uniforms:{...u},vertexShader:VS,fragmentShader:`uniform float day;void main(){gl_FragColor=vec4(mix(vec3(.012,.002,.004),vec3(.13,.07,.05),day),1.);}`})); o.position.set(x,1.13-ZD,-.06); return o; };
+async function buildWinder(){ const map=pair('winder'), pm=pair('pads'), geo=await get('geo_winder.json'), key=new Vector3(-3,15,9); await Promise.all([map.ready,pm.ready]); const g=winder.g, box=winder.box; box.position.x=-DX; box.visible=false; g.rotation.x=-Math.PI/2; g.position.set(0,HW,OUT); { const a=pair('drawer'), d=await get('geo_drawer.json'), q=new Group(); await a.ready; q.position.y=ZD; box.add(g,q); add(geom(split(d.drawer,(x,y,z)=>y<.2&&y>-.05)[1]),baked(a,null,1),q); add(geom(d.dtrim),trimM(),q); add(new PlaneGeometry(2.92,2.4).rotateX(-Math.PI/2).translate(0,.004,1.2),new ShaderMaterial({uniforms:{...u},vertexShader:VS,fragmentShader:`uniform float day;varying vec3 vW;void main(){gl_FragColor=vec4(mix(vec3(.055,.004,.012),vec3(.17,.03,.04),day),1.);}`}),q); winder.hole=hole(-DX); winder.hole.position.y+=ZD; low.add(winder.hole); }
+ add(geom(geo.wbody),baked(map),g); add(geom(geo.wtrim),trimM(),g);
+ const d=geo.pads, m=baked(pm), near=v=>{ let b=0,q=9; DRUM.forEach(([a,c],i)=>{ const e=Math.hypot(d.p[v*3]-a,d.p[v*3+1]-c); if(e<q){ q=e; b=i; } }); return b; };
+ DRUM.forEach(([x,y,R_],i)=>{ const p=d.p.map((v,k)=>k%3===0?v-x:k%3===1?v-y:v), ix=[]; for(let k=0;k<d.i.length;k+=3) if(near(d.i[k])===i) ix.push(d.i[k],d.i[k+1],d.i[k+2]); const o=add(geom({p,u:d.u,i:ix}),m,g); o.position.set(x,y,0); winder.pads.push(o);
+  const sh=new Mesh(new PlaneGeometry(1,1),new ShaderMaterial({transparent:true,depthWrite:false,uniforms:{...u},vertexShader:VS,fragmentShader:`uniform float day;varying vec2 vUv;void main(){vec2 q=abs(vUv-.5)*2.;float d=length(max(q-vec2(.42,.62),0.))/.38;gl_FragColor=vec4(vec3(.16,.05,.03)*day,(1.-smoothstep(0.,1.,d))*mix(.7,.45,day));}`})); sh.scale.set(R_*1.30,R_*1.85,1); sh.position.set(x+.01,y-R_*.05,-.243); g.add(sh); o.userData.shade=sh; });
+ WATCH.forEach(([id,ratio,gain,cm],i)=>{ const size=cm*CM/ratio, w=relief({id,h:1,r:ratio,g:gain,s:.45,d:.05,key}); w.userData={cab:'w',i,size,h:1,r:ratio,near:0,up:0}; winder.w.push(w); w.name=id; items[id]=w; g.add(w); });
+ // 表镜上的一道光
+ { const m=new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,sw:winder.sw},vertexShader:VS,fragmentShader:`uniform float sw,level,day;uniform float wl[4];varying vec2 vUv;void main(){vec2 q=(vUv-.5)*2.;float d=length(q);if(d>.985)discard;float b=q.x*.86+q.y*.5-sw,l=exp(-b*b*38.)*.55+exp(-(b+.26)*(b+.26)*180.)*.5,e=smoothstep(.80,.985,d)*smoothstep(-.1,.9,dot(normalize(q+1e-4),vec2(-.6,.8)))*.5;gl_FragColor=vec4(vec3(1.,.93,.84)*(l+e)*mix(.17,.30,day)*wl[0]*level,1.);}`}), q=new PlaneGeometry(2,2); for(const [x,y,R_] of DRUM){ const o=new Mesh(q,m); o.scale.set(R_,R_,1); o.position.set(x,y,.166); o.renderOrder=3; g.add(o); winder.glass.push(o); } }
+ await warm(winder.w); haveW=true; }
+async function buildChest(){ const a=pair('drawer'), geo=await get('geo_drawer.json'), key=new Vector3(-2.5,ZD+13,8); await a.ready; const g=chest.g; g.position.y=ZD; g.visible=false; g.add(chest.box);
+ chest.box.position.x=DX; add(geom(geo.drawer),baked(a,null,1),chest.box); add(geom(geo.dtrim),trimM(),chest.box);
+ g.add(hole(DX));
+ for(const[id,h,x,z,ratio,gain]of JEWEL){ const m=relief({id,h,r:ratio,g:gain,s:.55,d:.035*h,key}); m.userData={cab:'d',h,r:ratio,near:0,home:new Vector3(x,.035,z+h/2)}; chest.j.push(m); items[id]=m; chest.box.add(m); }
+ await warm(chest.j); haveD=true; }
+
 async function build(){
  const seal=tex('seal.png'), dot=tex('dot.png'), dl=pair('doorL'), dr=pair('doorR'), [geo]=await Promise.all([get('geo.json'),get('lay.json').then(x=>lay=x),seal.ready,dot.ready,dl.ready,dr.ready]);
  const door=(n,s,map)=>{ const p=new Group(); p.position.set(s*3.4,0,.3); world.add(p); const m=add(geom(geo[n]),baked(map,fade),p); m.position.set(-s*3.4,0,-40);
@@ -72,14 +103,26 @@ async function build(){
  { const n=50, p=new Float32Array(n*3), q=new Float32Array(n); for(let i=0;i<n;i++){ p[i*3]=(Math.random()-.5)*9; p[i*3+1]=Math.random()*15; p[i*3+2]=Math.random()*7+.5; q[i]=Math.random(); } const g=new BufferGeometry(); g.setAttribute('position',new BufferAttribute(p,3)); g.setAttribute('s',new BufferAttribute(q,1));
   motes=new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,px:{value:1}},vertexShader:`attribute float s;uniform float time,px;varying float a;void main(){vec3 p=position;p.y=mod(p.y+time*(.03+s*.05),15.);p.x+=sin(time*.2+s*40.)*.3;vec4 v=modelViewMatrix*vec4(p,1.);a=(.25+.75*s)*(.5+.5*sin(time*(.4+s)+s*90.))*smoothstep(1.,3.,-v.z);gl_PointSize=min(px*(.014+.02*s)/-v.z,8.);gl_Position=projectionMatrix*v;}`,fragmentShader:`uniform float level,day;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.78,.5)*smoothstep(.5,0.,d)*a*.4*level*(1.-day),1.);}`})); motes.frustumCulled=false; scene.add(motes); resize(); }
  r.compile(scene,camera); ready=true; root.classList.add('ready');
- (async()=>{ for(const i of[1,3,2]) await cabinet(i).catch(()=>cabinet(i)).catch(e=>console.error(e)); root.classList.add('full'); })();
+ (async()=>{ world.add(low); low.add(winder.box,chest.g); for(const f of[()=>cabinet(1),buildChest,buildWinder]) await f().catch(e=>console.error(e)); root.classList.add('full'); })();
 }
 
 /* 镜头：先近看柜门，推开后退到能看见整个柜子，两边露出下一个柜子的边 */
-const K=(pos,aim,w,h)=>({pos:V(...pos),aim:V(...aim),w,h}), KEYS=[K([0,-17,6.6],[0,-.3,6.75],5.1,9.4),K([0,-19,6.6],[0,0,5.5],7.75,15.9)];
+const K=(pos,aim,w,h)=>({pos:V(...pos),aim:V(...aim),w,h}), KEYS=[K([0,-17,6.6],[0,-.3,6.75],5.1,9.4),K([0,-19,6.6],[0,0,5.5],7.75,15.9),K([DX,-5.2,9.4],[DX,-1.25,1.2],3.6,7.4),K([DX-.75,-2.15,2.75],[DX-.42,-.70,1.22],1.35,2.7),K([-DX,-3.1,HW+6.6],[-DX,-1.80,HW],2.3,4.6)], LEAVE=[KEYS[3],K([.15,-6.4,8.3],[.05,-.55,1.9],4.5,8.4),KEYS[4]];
 const view={pos:new Vector3(),aim:new Vector3(),vh:10}, lag=new Vector2();
-const shoot=t=>{ const k=span(t,.08,.95), [a,b]=KEYS, vh=q=>Math.max(q.h,q.w*H/W); view.pos.lerpVectors(a.pos,b.pos,k); view.aim.lerpVectors(a.aim,b.aim,k); view.vh=mix(vh(a),vh(b),k); view.pos.x+=s*P; view.aim.x+=s*P;
- const d=view.pos.distanceTo(view.aim); camera.position.copy(view.pos); camera.lookAt(view.aim); camera.translateX(lag.x*d*.035); camera.translateY(lag.y*d*.02); camera.lookAt(view.aim); camera.fov=2*Math.atan(view.vh/2/d)*180/Math.PI; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
+/* 换机位：走在路上时镜头绕到侧面，到站前转正。每行是 从哪一步开始、最侧的地方、转正的地方、左右角、歪头角、拉近多少 */
+const ARC=[[.06,.52,1,-24,-2.2,.16]], RAD=Math.PI/180;
+const swing=t=>{ let y=0, r=0, z=0; if(!calm) for(const [a,b,c,q,w,e] of ARC){ const k=t<b?span(t,a,b):1-span(t,b,c); y+=q*k; r+=w*k; z+=e*k; } return [y*RAD,r*RAD,z]; };
+// 从珠宝抽屉移到旁边的手表抽屉：先退一点，再平着过去
+const bend=(a,b,c,d,k)=>.5*(2*b+(c-a)*k+(2*a-5*b+4*c-d)*k*k+(3*b-a-3*c+d)*k*k*k);
+const dive=(DIVE,k,vh)=>{ const q=ease(k)*.35+k*.65, n=DIVE.length-1, x=clamp(q)*n, i=Math.min(n-1,Math.floor(x)), f=x-i, g=j=>DIVE[clamp(j,0,n)], [a,b,c,d]=[g(i-1),g(i),g(i+1),g(i+2)]; for(const o of['pos','aim']) for(const ax of['x','y','z']) view[o][ax]=bend(a[o][ax],b[o][ax],c[o][ax],d[o][ax],f); view.vh=Math.exp(bend(...[a,b,c,d].map(z=>Math.log(vh(z))),f)); };
+/* 左右划换一件：首饰是镜头平着移到旁边一件，主表是表枕翻过来换一块。v 走到第几件，to 要去第几件 */
+const ROW=JEWEL.map(j=>({id:j[0],x:j[2],z:j[3],size:Math.max(j[1],j[1]*j[4])}));
+const jew={v:ROW.findIndex(j=>j.id==='love'),ids:ROW.map(j=>j.id)}, main={v:0,ids:['daytona','sub','ap','nautilus','dj','gmt','aqua']}, slot=[1,2,4,0], SIZE=[.95,.95,.95,1.66]; // slot：每个表仓里现在是哪块表，中间第 4 格是主表
+for(const q of[jew,main]){ q.n=q.ids.length; q.to=q.v; q.cur=-1; q.hint=0; }
+const spin=(q,i)=>((i%q.n)+q.n)%q.n, zone=()=>t>1.6&&t<3.15?jew:t>3.85?main:null;
+const probe=()=>{ const i=Math.floor(jew.v), f=jew.v-i, a=ROW[spin(jew,i)], b=ROW[spin(jew,i+1)], x=mix(a.x,b.x,f), z=mix(a.z,b.z,f), w=.86, k=KEYS[3], o=z+w*.17; k.aim.set(DX+x,ZD+.05,o); k.pos.set(DX+x,ZD+2.0,o+.72); k.w=w; k.h=w*2; };
+const shoot=t=>{ if(t>2) probe(); const i=t<=1?0:Math.min(3,Math.floor(t)), k=i?ease(t-i):span(t,.08,.95), a=KEYS[i], b=KEYS[i+1], vh=q=>Math.max(q.h,q.w*H/W); view.pos.lerpVectors(a.pos,b.pos,k); view.aim.lerpVectors(a.aim,b.aim,k); view.vh=i>=2?Math.exp(mix(Math.log(vh(a)),Math.log(vh(b)),k)):mix(vh(a),vh(b),k); if(i===3) dive(LEAVE,t-3,vh); view.pos.x+=s*P; view.aim.x+=s*P;
+ const [yaw,roll,push]=swing(t); view.pos.sub(view.aim).applyAxisAngle(camera.up,yaw).add(view.aim); view.vh*=1-push; const d=view.pos.distanceTo(view.aim); camera.position.copy(view.pos); camera.lookAt(view.aim); const sway=1-.85*span(t,1.3,2); camera.translateX(lag.x*d*.035*sway); camera.translateY(lag.y*d*.02*sway); camera.lookAt(view.aim); camera.rotateZ(roll); camera.fov=2*Math.atan(view.vh/2/d)*180/Math.PI; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 
 /* 声音 */
 const snd={ctx:null,buf:{}}; const wake=async()=>{ if(snd.ctx){ if(snd.ctx.state!=='running') snd.ctx.resume().catch(()=>{}); return; } const C=window.AudioContext||window.webkitAudioContext; if(!C) return; snd.ctx=new C(); const {SOUNDS}=await import('./sounds.js'); for(const n in SOUNDS) snd.buf[n]=snd.ctx.decodeAudioData(Uint8Array.from(atob(SOUNDS[n]),c=>c.charCodeAt(0)).buffer).catch(()=>null); };
@@ -87,47 +130,78 @@ for(const e of['pointerup','touchend','keydown']) addEventListener(e,wake,{passi
 const ring=async(n,v=.6)=>{ if(document.hidden||snd.ctx?.state!=='running') return; const at=Date.now(), b=await snd.buf[n]; if(!b||Date.now()-at>300) return; const s=snd.ctx.createBufferSource(), g=snd.ctx.createGain(); g.gain.value=v; s.buffer=b; s.connect(g).connect(snd.ctx.destination); s.start(); };
 
 /* 手指：上下归页面滚动，左右归换柜子 */
+/* 下滑多少，对应走到哪一步。平的地方是停下来看的，斜的地方是镜头在走。单位是屏 */
+const ROAD=[[0,0],[.55,1],[1.15,1],[2.2,2],[2.5,2],[3.2,3],[3.95,3],[5.0,4],[6.0,4]], LONG=6; root.style.setProperty('--long',LONG);
+const road=x=>{ for(let i=1;i<ROAD.length;i++) if(x<ROAD[i][0]){ const [a,b]=ROAD[i-1],[c,d]=ROAD[i]; return mix(b,d,(x-a)/(c-a)); } return 4; }, walked=()=>clamp(-root.getBoundingClientRect().top/pin.clientHeight,0,LONG), at_=i=>ROAD.find(q=>q[1]===i)[0]+.12;
 let t=0, lastT=0, s=0, to=0, sv=0, at=null, atT=0, grab=null, start=0, cab=0, hinted=false, hint=0;
 const wall=new Mesh(new PlaneGeometry(40,16),new ShaderMaterial({visible:false})), ray=new Raycaster(); wall.position.set(10,7,-.3); wall.updateMatrixWorld();
 const local=e=>{ const b=canvas.getBoundingClientRect(); return [e.clientX-b.left,e.clientY-b.top]; }, cast=(x,y,l)=>{ ray.setFromCamera(new Vector2(x/W*2-1,1-y/H*2),camera); return ray.intersectObjects(l,false)[0]; };
 const point=e=>{ at=local(e); atT=performance.now(); lag.tx=clamp(at[0]/W*2-1,-1,1); lag.ty=clamp(1-at[1]/H*2,-1,1); };
 pin.addEventListener('touchstart',e=>point(e.touches[0]),{passive:true}); pin.addEventListener('touchmove',e=>point(e.touches[0]),{passive:true}); pin.addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') point(e); },{passive:true});
 canvas.addEventListener('pointerdown',e=>{ grab={x:e.clientX,y:e.clientY,s,to,far:0,lx:e.clientX,lt:e.timeStamp,v:0}; hinted=true; if(e.pointerType==='mouse') canvas.setPointerCapture(e.pointerId); });
-addEventListener('pointermove',e=>{ const g=grab; if(!g) return; const dx=e.clientX-g.x; g.far=Math.max(g.far,Math.abs(dx)+Math.abs(e.clientY-g.y)); if(!opened){ if(!opening) drag=clamp((g.far-4)/H*.8,0,.34); return; } if(g.far<6) return; const dtm=Math.max(1,e.timeStamp-g.lt); g.v=mix(g.v,(e.clientX-g.lx)/dtm,.5); g.lx=e.clientX; g.lt=e.timeStamp; g.pan=true; s=g.s-dx/(W*.86); },{passive:true});
-const go=i=>{ to=near4(i,to); }, step=n=>{ to+=n; }, let_=e=>{ const g=grab; grab=null; if(g&&!opened){ if(drag>.05) open(); drag=0; } if(!g||!g.pan) return g; const f=e.timeStamp-g.lt<90?g.v:0; to=f<-.25?Math.floor(s)+1:f>.25?Math.ceil(s)-1:Math.round(s); to=clamp(to,g.to-1,g.to+1); return g; };
-const under=(x,y)=>{ const mine=Object.values(items).filter(m=>m.userData.cab===cab), h=cast(x,y,mine); if(h) return h.object.name; const f=cast(x,y,[wall]); if(!f) return null; const p=f.point, cx=cabs[cab].position.x; if(Math.abs(p.x-cx)>3.4) return p.x>cx?1:-1; if(p.y<2||p.y>12.9) return null; let best=null,d=9; for(const m of mine){ const q=Math.hypot(m.userData.x+cx-p.x,m.userData.home.y+m.userData.h/2-p.y); if(q<d){ d=q; best=m.name; } } return d<2.2?best:null; };
-addEventListener('pointerup',e=>{ const g=let_(e); if(!g||g.pan||g.far>9||e.target!==canvas) return; const[x,y]=local(e); if(!opened) return open(); const id=under(x,y); if(typeof id==='number') step(id); else if(id){ ring('take'); pick(id); } });
-addEventListener('pointercancel',e=>let_(e)); addEventListener('keydown',e=>{ if(busy()||/INPUT|TEXTAREA|BUTTON|^A$/.test(e.target.tagName)) return; if(!opened){ if(['ArrowDown','PageDown',' ','Enter'].includes(e.key)) open(); return; } if(e.key==='ArrowRight') step(1); if(e.key==='ArrowLeft') step(-1); });
-let wx=0; pin.addEventListener('wheel',e=>{ if(!opened){ e.preventDefault(); if(Math.abs(e.deltaY)+Math.abs(e.deltaX)>4) open(); return; } if(Math.abs(e.deltaX)<Math.abs(e.deltaY)) return; e.preventDefault(); if(performance.now()-wx<500) return; if(Math.abs(e.deltaX)>12){ wx=performance.now(); step(Math.sign(e.deltaX)); } },{passive:false});
-root.addEventListener('click',e=>{ const j=e.target.closest('[data-jump]'); if(j) open(); });
-/* 推门：手指推到一点就自己开完。开完把门撤掉，页面才能往下滑，往回滑也不会再出现门 */
-const html=document.documentElement; let opened=false, opening=false, drag=0, hold=false;
-const done=()=>{ opened=true; t=lastT=1; html.classList.remove('locked'); for(const g of[L,R]) if(g){ world.remove(g); g.traverse(o=>{ o.geometry?.dispose(); }); } };
-const open=now=>{ if(opened) return; opening=true; if(now||calm){ t=lastT=1; html.classList.remove('locked'); if(ready) done(); } }; html.classList.add('locked');
+addEventListener('pointermove',e=>{ const g=grab; if(!g) return; const dx=e.clientX-g.x; g.far=Math.max(g.far,Math.abs(dx)+Math.abs(e.clientY-g.y)); const q=t>1.35?zone():null; if(!opened||g.far<6||(t>1.35&&!q)) return; const dtm=Math.max(1,e.timeStamp-g.lt); g.v=mix(g.v,(e.clientX-g.lx)/dtm,.5); g.lx=e.clientX; g.lt=e.timeStamp; g.pan=true; if(q){ if(g.q!==q){ g.q=q; g.v0=q.v; g.x0=e.clientX; q.hint=2; } q.v=g.v0-clamp((e.clientX-g.x0)/(W*.72),-1,1); return; } if(!g.q) s=g.s-dx/(W*.86); },{passive:true});
+const swap=(q,i)=>{ q.to=i; q.hint=2; if(q===jew&&t<2.8) down(3); if(q===main&&t<3.9) down(4); };
+// 点下面小的：排到下一个，翻上来当主表
+const raise=id=>{ const q=main, now=q.ids[q.cur]; q.ids.splice(q.ids.indexOf(id),1); const c=q.ids.indexOf(now); q.ids.splice(c+1,0,id); q.cur=q.v=c; swap(q,c+1); };
+const go=i=>{ to=near4(i,to); }, step=n=>{ to+=n; }, let_=e=>{ const g=grab; grab=null; if(!g||!g.pan) return g; const f=e.timeStamp-g.lt<90?g.v:0; if(g.q){ const d=g.q.v-g.v0; swap(g.q,Math.round(g.v0)+(f<-.2||d>.22?1:f>.2||d<-.22?-1:0)); return g; } to=f<-.25?Math.floor(s)+1:f>.25?Math.ceil(s)-1:Math.round(s); to=clamp(to,g.to-1,g.to+1); return g; };
+const lowAt=(x,y)=>{ const mine=t<3.4?chest.j:winder.w.filter(m=>m.visible), h=cast(x,y,mine); if(h) return h.object.name; let best=null, d=1.25; for(const m of mine){ const q=rect(m.name), e=Math.hypot(x-(q.x+q.w/2),y-(q.y+q.h/2))/Math.max(34,Math.max(q.w,q.h)/2); if(e<d){ d=e; best=m.name; } } return best; };
+const under=(x,y)=>{ if(t>1.6&&t<3.15||t>3.85) return lowAt(x,y); if(t>1.2) return null; const mine=Object.values(items).filter(m=>m.userData.cab===cab), h=cast(x,y,mine); if(h) return h.object.name; const f=cast(x,y,[wall]); if(!f) return null; const p=f.point, cx=cabs[cab].position.x; if(Math.abs(p.x-cx)>3.4) return p.x>cx?1:-1; if(p.y<2||p.y>12.9) return null; let best=null,d=9; for(const m of mine){ const q=Math.hypot(m.userData.x+cx-p.x,m.userData.home.y+m.userData.h/2-p.y); if(q<d){ d=q; best=m.name; } } return d<2.2?best:null; };
+addEventListener('pointerup',e=>{ const g=let_(e); if(!g||g.pan||g.far>9||e.target!==canvas) return; const[x,y]=local(e); if(!opened) return down(1); const id=under(x,y); if(typeof id==='number') return step(id); if(!id) return;
+ const m=items[id]; if(m.userData.cab==='w'){ if(winder.stop) return; if(id!==main.ids[main.cur]){ if(Math.abs(main.v-main.to)<.05) raise(id); return; } winder.stop=id; ring('take'); setTimeout(()=>{ if(winder.stop&&!busy()) pick(id); setTimeout(()=>winder.stop='',900); },calm?0:820); return; } ring('take'); pick(id.replace('~','')); });
+const down=i=>scrollTo({top:root.offsetTop+(i?at_(i):0)*pin.clientHeight,behavior:calm?'auto':'smooth'});
+addEventListener('pointercancel',e=>let_(e)); addEventListener('keydown',e=>{ if(busy()||/INPUT|TEXTAREA|BUTTON|^A$/.test(e.target.tagName)) return; const n=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0; if(!opened||!n) return; if(t<=1.35) step(n); else { const q=zone(); if(q) swap(q,q.to+n); } });
+let wx=0; pin.addEventListener('wheel',e=>{ if(!opened||(t>1.35&&!zone())) return; if(Math.abs(e.deltaX)<Math.abs(e.deltaY)) return; e.preventDefault(); if(performance.now()-wx<500) return; if(Math.abs(e.deltaX)>12){ wx=performance.now(); const n=Math.sign(e.deltaX), q=t>1.35&&zone(); if(q) swap(q,q.to+n); else step(n); } },{passive:false});
+root.addEventListener('click',e=>{ const j=e.target.closest('[data-jump]'); if(j) down(+j.dataset.jump); });
+/* 推门：门跟着手走，推过一点就自己开完。开完把门撤掉，往回滑也不会再出现 */
+let opened=false, hold=false, went=0;
+const done=()=>{ opened=true; for(const g of[L,R]) if(g){ world.remove(g); g.traverse(o=>{ o.geometry?.dispose(); }); } };
+const open=()=>{ if(opened) return; if(t<1) t=lastT=1; if(ready) done(); else went=1; };
 
 /* 每一帧 */
+/* 抽屉和手表柜 */
+function choose(dt,now){ for(const q of[jew,main]){ const here=q===jew?Math.abs(t-3)<.12:t>3.97;
+  // 第一次停下来时自己动一点，让客人知道可以左右划
+  if(here&&!q.hint) q.hint=1,q.h0=now; let h=0; if(q.hint===1&&!calm){ const k=(now-q.h0-.9)/1.4; h=k>0&&k<1?Math.sin(k*Math.PI)**2*.16:0; if(k>=1) q.hint=2; }
+  if(!(grab&&grab.pan&&grab.q===q)){ q.v=calm?q.to:damp(q.v,q.to+h,6.5,dt); if(Math.abs(q.v-q.to-h)<.0005) q.v=q.to+h; const l=Math.floor(q.to/q.n)*q.n; if(l){ q.to-=l; q.v-=l; } }
+  const c=spin(q,Math.round(q.v)); if(c!==q.cur){ if(q.cur>=0&&here) ring('back',.3); if(q===main){ const id=WATCH.findIndex(w=>w[0]===q.ids[c]), j=slot.indexOf(id); if(j!==3){ if(j>=0){ slot[j]=slot[3]; winder.ang[j]=winder.ang[3]; } slot[3]=id; winder.ang[3]=0; } } q.cur=c; chose?.(q===jew?'j':'w',q.ids[c],c+1,q.n); } } }
+function lower(dt,now){ choose(dt,now);
+ const c=Math.round(s), x=c*P, mine=mod(c), pull=haveD?span(t,1.40,1.95)*(1-span(t,3.22,3.72)):0, wide=haveW?span(t,3.16,3.74):0, out=winder.box.visible=wide>.0005; low.position.x=x; u.ux.value=x-DX; u.wo.value=out?1:0; if(winder.hole) winder.hole.visible=out;
+ // 抽屉就是柜子最下面那两格：关着的时候和柜子是同一个面，走近才拉开。右边是珠宝，看完推回去；左边是手表
+ chest.g.visible=pull>.0005; chest.box.position.z=2.4*(pull-1); winder.box.position.z=2.4*(wide-1)+.26*wide; for(let i=0;i<N;i++) if(fronts[i]) fronts[i].forEach((o,j)=>o.position.z=i===mine?(j?2.66*wide:2.4*pull):0);
+ if(chest.g.visible) for(const m of chest.j){ const d=m.userData; m.position.set(d.home.x,d.home.y+d.near*.10,d.home.z); m.rotation.x=-1.5+d.near*.22; m.material.uniforms.near.value=d.near*.9; }
+ if(!out) return;
+ // 灯一盏一盏亮，表盒跟着升上来一点
+ const solo=1;
+ // 换主表：中间的表枕翻半圈，翻到侧面时换上下一块；被换下来的那块回到它的表仓
+ const fr=main.v-Math.round(main.v), flip=-fr*Math.PI, mate=slot.indexOf(WATCH.findIndex(w=>w[0]===main.ids[spin(main,Math.round(main.v)+(fr<0?-1:1))])), turnOf=j=>j===3||(j===mate&&fr)?flip:0, PZ=-.2;
+ DRUM.forEach((q,j)=>{ const k=t>3.62+.04*j; u.wl.value[j]=damp(u.wl.value[j],k?1:.05,4.2,dt); if(!calm){ if(winder.stop===WATCH[slot[j]][0]) winder.ang[j]=damp(winder.ang[j],Math.round(winder.ang[j]/(Math.PI*2))*Math.PI*2,6,dt); else winder.ang[j]+=q[3]*dt*(.35+.65*u.wl.value[j]); } const o=winder.pads[j]; if(o){ const f=turnOf(j); o.rotation.order='YXZ'; o.rotation.y=f; o.position.x=q[0]-PZ*Math.sin(f); o.position.z=winder.sl[j]+PZ*(1-Math.cos(f)); o.userData.shade.scale.x=q[2]*1.3*Math.max(.05,Math.cos(f)); o.userData.shade.position.z=-.243+winder.sl[j]; o.rotation.z=o.userData.shade.rotation.z=-winder.ang[j]; } winder.glass[j].position.z=.166+winder.sl[j]; });
+ winder.sw.value=((now*.16)%1.6)*2.6-1.6+lag.x*.25;
+ // 点到的那只停下来，转正，往镜头这边走
+ winder.w.forEach((m,i)=>{ const k=m.userData, j=slot.indexOf(i); m.visible=j>=0; if(j<0) return; const [px,py]=DRUM[j], z=-.075+winder.sl[j], r=winder.ang[j], f=turnOf(j); k.up=damp(k.up||0,winder.stop===m.name?1:0,4.4,dt); const e=ease(k.up), h=k.size*SIZE[j]*(1+.06*k.near+(j===3?.12:1)*e), cx=mix(px,0,e), cy=mix(py,7.1,e), zp=PZ+winder.sl[j], dx=-Math.sin(r)*h/2, dz=z-zp, y=f+clamp(lag.x*.10,-.1,.1); m.scale.setScalar(h); m.rotation.z=-r; m.rotation.y=y; m.position.set(cx+dx*Math.cos(y)+dz*Math.sin(f),cy-Math.cos(r)*h/2,zp-dx*Math.sin(y)+dz*Math.cos(f)+k.near*.05+e*.6); m.material.uniforms.near.value=k.near*.8+e*.5; });
+}
 function act(dt){
- const now=u.time.value-start; if(!opened&&!hold){ if(opening&&ready) t=Math.min(1,t+dt/2.5); else t=damp(t,opening?.12:Math.min(drag,ready?1:.12),9,dt); if(t>=1&&ready) done(); }
- if(lastT<.16&&t>=.16) ring('door'); lastT=t;
- const was=s; if(!(grab&&grab.pan)){ s=calm?to:damp(s,to+hint,7.5,dt); if(Math.abs(s-to-hint)<.0005) s=to+hint; } if(t<.3) to=0; const lap=Math.floor((s+.5)/N)*N; if(lap){ s-=lap; to-=lap; if(grab){ grab.s-=lap; grab.to-=lap; } u.spot.value.x-=lap*P; } sv=damp(sv,(s+lap-was)/Math.max(dt,.008),9,dt);
- const c=mod(Math.round(s)); for(let i=0;i<N;i++) if(cabs[i]) cabs[i].position.x=near4(i,s)*P; wall.position.x=s*P; wall.updateMatrixWorld(); if(c!==cab){ cab=c; ring('back',.3); turned?.(cab); }
+ const now=u.time.value-start, goal=road(walked());
+ if(!hold){ if(!opened){ if(goal>.16) went=1; const w=went?1:goal; t=calm&&went?1:went?Math.min(1,t+dt*(ready?mix(.30,.62,span(t,0,.35)):t<.12?.3:0)):damp(t,ready?w:Math.min(w,.12),9,dt); if(t>=1&&ready) done(); } else { const g=Math.max(1,goal); t=calm?g:damp(t,g,5.5,dt); if(Math.abs(t-g)<.0004) t=g; } }
+ if(lastT<.16&&t>=.16) ring('door'); if(lastT<1.4&&t>=1.4) ring('drawer'); if(lastT<3.22&&t>=3.22) ring('drawer'); lastT=t;
+ const was=s; if(!(grab&&grab.pan)){ s=calm?to:damp(s,to+hint,7.5,dt); if(Math.abs(s-to-hint)<.0005) s=to+hint; } if(t<.3||(t>1.35&&grab)) to=Math.round(to); const lap=Math.floor((s+.5)/N)*N; if(lap){ s-=lap; to-=lap; if(grab){ grab.s-=lap; grab.to-=lap; } u.spot.value.x-=lap*P; } sv=damp(sv,(s+lap-was)/Math.max(dt,.008),9,dt);
+ const c=mod(Math.round(s)); for(let i=0;i<N;i++) if(cabs[i]) cabs[i].position.x=near4(i,s)*P; wall.position.x=s*P; wall.updateMatrixWorld(); if(c!==cab){ cab=c; ring('back',.3); turned?.(cab%2); }
  // 第一次开门后，柜子自己往旁边挪一点再回来，让客人知道可以左右划
- if(opened&&!hinted&&have[1]){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
+ if(opened&&!hinted&&have[1]&&t<1.05){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
  const touched=at&&performance.now()-atT<1600; lag.x=damp(lag.x,touched?lag.tx||0:Math.sin(now*.4)*.35,2.4,dt); lag.y=damp(lag.y,touched?lag.ty||0:0,2.4,dt);
  u.day.value=damp(u.day.value,dayTo,calm?99:5,dt); if(Math.abs(u.day.value-dayTo)<.002) u.day.value=dayTo; { const b=u.bg.value.lerpVectors(NIGHT,DAY,u.day.value); r.setClearColor(new Color().setRGB(b.x,b.y,b.z),1); }
- shoot(t); u.level.value=calm?1:ease(now/1.4);
+ shoot(t); lower(dt,now); u.level.value=calm?1:ease(now/1.4);
  const a=mix(calm?.02:.028+.018*Math.sin(now*.9)*ease((now-1.6)/1.5)+.03*ease((now-1.2)/1.6),1.95,span(t,.08,.86))*(ready?1:.35); L.rotation.y=-a; R.rotation.y=a; fade.value=1-span(t,.6,.84); L.visible=R.visible=fade.value>.01; for(const g of[L,R]) g.children[0].material.depthWrite=fade.value>.5;
  const sw=mix(-4,9,clamp(((now-.6)%7)/2.8)); for(const g of[L,R]) for(const o of g.children) if(o.material.uniforms.sweep) o.material.uniforms.sweep.value=sw;
  if(ready){
   u.rise.value=span(t,.28,.98);
-  for(let i=0;i<4;i++){ const far=Math.abs(near4(i,s)-s), near=1-clamp(far*1.15-.1); u.lit.value[i]=damp(u.lit.value[i],have[i]?mix(.2,1,near*near*(3-2*near)):0,9,dt); if(cabs[i]) cabs[i].visible=far<1.25&&(i===0||t>.5); }
-  floor.position.x=back.position.x=motes.position.x=s*P;
-  let hot=null; if(touched&&t>.9){ const h=cast(at[0],at[1],[wall]); if(h){ u.spot.value.lerp(h.point.setZ(.3),1-Math.exp(-7*dt)); if(grab&&!grab.pan) hot=under(at[0],at[1]); } } else u.spot.value.lerp(new Vector3(s*P+Math.sin(now*.5)*2.2,7.4+Math.cos(now*.37)*4,.3),1-Math.exp(-3*dt));
+  for(let i=0;i<4;i++){ const far=Math.abs(near4(i,s)-s), near=1-clamp(far*1.15-.1); u.lit.value[i]=damp(u.lit.value[i],have[i]?mix(.2,1,near*near*(3-2*near)):0,9,dt); if(cabs[i]) { cabs[i].visible=far<1.25&&(i===0||t>.5); } }
+  u.rf.value=1-span(t,1.05,1.3); floor.position.x=back.position.x=motes.position.x=s*P;
+  let hot=null; if(t>1.3){ hot=grab&&touched?lowAt(at[0],at[1]):null; const w=t>3.4, q=new Vector3(s*P+(w?-DX:DX)+(touched?lag.x*1.4:Math.sin(now*.5)*1.1),ZD+.6,1.2+Math.sin(now*.37)*.8); if(!w&&t>2.6) q.set(s*P+KEYS[3].aim.x+lag.x*.3,ZD+.5,KEYS[3].aim.z); if(t>3.9) q.set(s*P-DX+lag.x*.5,HW+.3,OUT-6.8); u.spot.value.lerp(q,1-Math.exp(-4*dt)); } else if(touched&&t>.9){ const h=cast(at[0],at[1],[wall]); if(h){ u.spot.value.lerp(h.point.setZ(.3),1-Math.exp(-7*dt)); if(grab&&!grab.pan) hot=under(at[0],at[1]); } } else u.spot.value.lerp(new Vector3(s*P+Math.sin(now*.5)*2.2,7.4+Math.cos(now*.37)*4,.3),1-Math.exp(-3*dt));
   u.spotI.value=.8*span(t,.6,.95); u.key.value.set((u.spot.value.x-s*P)*.4-1.5,u.spot.value.y*.4+9,7);
   // 划过去的时候，商品跟着柜子微微侧身；手指按住的那件往前走一点
-  for(const id in items){ const m=items[id], d=m.userData; if(!cabs[d.cab].visible) continue; d.near=damp(d.near,hot===id?1:0,8,dt); m.material.uniforms.near.value=d.near; m.position.set(d.home.x,d.home.y,d.home.z+d.near*.35); m.rotation.y=clamp((s-near4(d.cab,s))*.5+sv*.05,-.45,.45)+Math.sin(now*.6+d.x*2+d.z)*.018; }
+  for(const id in items){ const m=items[id], d=m.userData; if(d.cab==='w'||d.cab==='d'){ d.near=damp(d.near,hot===id?1:(d.cab==='d'&&t>2.7&&jew.ids[jew.cur]===id)?.7:0,d.cab==='d'?5:8,dt); continue; } if(!cabs[d.cab].visible) continue; d.near=damp(d.near,hot===id?1:0,8,dt); m.material.uniforms.near.value=d.near; m.position.set(d.home.x,d.home.y,d.home.z+d.near*.35); m.rotation.y=clamp((s-near4(d.cab,s))*.5+sv*.05,-.45,.45)+Math.sin(now*.6+d.x*2+d.z)*.018; }
  }
- shade.style.transform=`scaleY(${(1-.32*span(t,.5,.95)).toFixed(3)})`;
+ shade.style.transform=`scaleY(${(1-.32*span(t,.5,.95)-.42*span(t,2.1,2.4)*(1-span(t,2.6,2.92)+span(t,3.1,3.25)-span(t,3.6,3.95))).toFixed(3)})`;
  for(const{e,a:p}of says){ const d=t-p, o=clamp(1-(Math.abs(d)-.12)/.2)*(p===0?ease(now-1):1); e.style.opacity=o.toFixed(3); e.style.visibility=o>.02?'visible':'hidden'; e.style.transform=`translateY(${(-d*70).toFixed(1)}px)`; e.classList.toggle('live',o>.6); }
 }
 function draw(){ if(floor&&t<.97){ floor.visible=false; if(motes) motes.visible=false; world.scale.y=-1; u.side.value=-1; world.updateMatrixWorld(true); r.setRenderTarget(rt); r.render(scene,camera); r.setRenderTarget(null); world.scale.y=1; u.side.value=1; floor.visible=true; if(motes) motes.visible=true; } r.render(scene,camera); }
@@ -138,5 +212,5 @@ let last=0; const tick=dt=>{ u.time.value+=dt; act(dt); draw(); };
 const loop=n=>{ if(!window.HOLD) requestAnimationFrame(loop); const raw=(n-last)/1000; last=n; if(!seen||document.hidden||busy()) return; tick(Math.min(raw,.05)); if(raw<.2&&!window.HOLD){ slow=mix(slow,raw,.05); if(slow>.026&&dpr>1.2){ dpr=Math.max(1.2,dpr-.3); slow=.016; resize(); } } };
 const show=()=>{ resize(); requestAnimationFrame(n=>{ last=n; root.classList.add('shown'); loop(n); }); };
 // 商品在屏幕上的位置，点进档案时图片从这里变过去
-const rect=id=>{ const m=items[id]; if(!m) return null; const d=m.userData, w=d.h*d.r/2, b=canvas.getBoundingClientRect(), q=[[-w,0],[w,d.h]].map(([x,y])=>new Vector3(x,y,.1).applyMatrix4(m.matrixWorld).project(camera)); return {x:b.left+(q[0].x+1)/2*W,y:b.top+(1-q[1].y)/2*H,w:(q[1].x-q[0].x)/2*W,h:(q[1].y-q[0].y)/2*H}; };
-const api={open,go,rect,tick,get opened(){return opened},get t(){return t},set t(v){t=lastT=v;if(v>=1) open(true);else hold=true},get s(){return s},set s(v){s=to=v;hinted=true},info:()=>r.info.render,items}; window.F=api; api.done=build(); return api; }
+const rect=id=>{ const m=items[id]?.userData.cab===cab||!items[id+'~']?items[id]:items[id+'~']; if(!m) return null; const d=m.userData, w=d.h*d.r/2, b=canvas.getBoundingClientRect(), q=[[-w,0],[w,d.h]].map(([x,y])=>new Vector3(x,y,.1).applyMatrix4(m.matrixWorld).project(camera)); return {x:b.left+(q[0].x+1)/2*W,y:b.top+(1-q[1].y)/2*H,w:(q[1].x-q[0].x)/2*W,h:(q[1].y-q[0].y)/2*H}; };
+const api={jew,main,swap,slot,open,go,rect,tick,down,walked,winder,get opened(){return opened},get t(){return t},set t(v){ t=lastT=v; hold=true; if(v>=1&&!opened) open(); },free(){hold=false},get s(){return s},set s(v){s=to=v;hinted=true},info:()=>r.info.render,items,u}; window.F=api; api.done=build(); return api; }
