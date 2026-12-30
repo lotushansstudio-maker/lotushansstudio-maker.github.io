@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>嘉一奢品 手机网站</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="手机网站测试版，不是正式网站。">
+<meta property="og:title" content="嘉一奢品 手机网站（测试版）">
+<meta property="og:description" content="测试用，不是正式网站。">
+<meta property="og:image" content="https://lotushansstudio-maker.github.io/jplusone/mobile/og.jpg">
+<link rel="icon" href="data:,">
+<script>
+// 外观：客人手动选过的优先，否则跟随系统
+const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers-color-scheme:dark)'), subs=[]; let own=null; try{ own=localStorage.getItem('look'); }catch(e){}
+  const sys=()=>root.dataset.theme?root.dataset.theme==='dark'?'k':'w':dark.matches?'k':'w';
+  const set=()=>{ const v=own||sys(); if(root.dataset.look!==v){ root.dataset.look=v; subs.forEach(f=>f(v)); } };
+  dark.addEventListener?.('change',set); new MutationObserver(set).observe(root,{attributes:true,attributeFilter:['data-theme']}); set();
+  return { get now(){return root.dataset.look}, on:f=>subs.push(f), flip(){ const to=this.now==='k'?'w':'k'; own=to===sys()?null:to; try{ own?localStorage.setItem('look',own):localStorage.removeItem('look'); }catch(e){} set(); } }; })();
+</script>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ar.css"></head>
+<body>
+<header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="look"></button><button type="button" id="menu">菜单</button></header>
+<main id="home">
+  <section id="film" aria-label="嘉一的收藏柜"><div class="pin"><canvas aria-label="一座三维收藏柜。往下滑，柜门打开，灯一格一格亮起来。点一件商品可以取出来。"></canvas><div class="veil"><i class="seal"></i></div><div class="shade"></div>
+    <div class="say" data-at="0"><h1>经典不止一程</h1><button type="button" class="go" data-jump="1">往下滑，推开柜门</button></div>
+    <div class="say" data-at="1"><h2>嘉一的收藏柜</h2><p>手指滑到哪，灯照到哪。点一件取出来。</p></div>
+    <div class="say" data-at="2"><h2>Hermès Kelly</h2><p>黑色牛皮，金色扣</p><button type="button" class="go" data-take="kelly">取出来看</button></div>
+    <div class="say" data-at="3"><h2>Celine Triomphe</h2><p>酒红色牛皮，金色扣</p><button type="button" class="go" data-take="triomphe">取出来看</button></div>
+    <div class="say" data-at="4.05" data-to="4.95"><h2>Chanel 迷你口盖包</h2><p>实物拍了一圈。继续滑，它转给你看。</p><button type="button" class="go" data-take="real">取出来看</button></div>
+    <div class="say" data-at="6"><h2>Rolex Daytona</h2><p>白色表盘，钢表带</p><button type="button" class="go" data-take="daytona">取出来看</button></div>
+    <div class="say" data-at="7"><h2>拉开抽屉，是珠宝</h2><p>点一件，拿到灯下看。</p></div>
+    <div class="say" data-at="8.1" data-to="9"><h2>拎在手上，看多大</h2><p>打开摄像头，金粉会在你手边聚成这只包。</p><a class="btn" href="#try-real">拎起来看看</a></div>
+    <div class="rail" aria-hidden="true"><i></i></div>
+    <div class="out" inert><button type="button" class="close" aria-label="放回柜子">放回去</button><h2></h2><p></p><div><a class="btn wear" href="#try-real">拎起来看看</a><a class="line more" href="#all">看详情</a></div><nav><button type="button" data-step="-1">上一件</button><button type="button" data-step="1">下一件</button></nav></div>
+  </div></section>
+  <section class="band" id="new"><h2>今日到货</h2><div class="row-x" id="fresh"></div><a class="go" href="#all">看全部商品</a></section>
+  <section class="band" id="proof"><h2>放大到每一针</h2><p>手指按住图片移动，看走线和锁扣。</p><div class="loupe" id="loupe"><img src="film/p-macro-q.jpg" alt="白色鳄鱼皮包的锁扣和走线近照" loading="lazy"><i></i></div><ul><li><b>真伪核验</b>皮料、五金、刻印、走线</li><li><b>成色分级</b>统一标准，附细节照片</li><li><b>瑕疵披露</b>看得到的都写出来</li></ul></section>
+  <section class="band" id="sell"><h2>下一件，也许在你的衣柜里</h2><p>写上型号，生成一段文字发给顾问估价。</p><form id="sellform"><label for="model">品牌和型号</label><input id="model" type="text" placeholder="例如 Chanel 口盖包" required><fieldset><legend>想怎么处理</legend><label><input type="radio" name="way" value="寄售" checked><span>寄售</span></label><label><input type="radio" name="way" value="回收"><span>回收</span></label><label><input type="radio" name="way" value="先问问"><span>先问问</span></label></fieldset><button class="btn">生成估价文字</button></form></section>
+  <section class="band" id="journal"><h2>典藏志</h2><div class="arts"></div></section>
+  <footer><i class="seal"></i><p>嘉一奢品，新加坡回收，二手奢侈品。</p><small>这是网站演示。图片为配图，尺寸为约数，以后换成实拍。二手商品展示，与品牌官方无关。</small></footer>
+</main>
+<main id="all" hidden><h1>全部商品</h1><div class="chips" role="group" aria-label="分类"></div><div class="grid"></div></main>
+<main id="item" hidden><section class="scene item" data-s="item" style="--p:.588"><div class="plate"><img alt="" class="bg"></div><button type="button" class="obj" id="zoom" aria-label="放大看"><img id="p-img" alt=""><img id="p-ref" alt="" aria-hidden="true"></button>
+  <div class="info"><h1 id="p-name"></h1><p id="p-desc"></p><p id="p-size"></p></div></section><section id="p-shots" hidden><h2>嘉一实拍</h2><div></div></section></main>
+<nav id="bar"><a class="btn" id="try">拎起来看看</a><button type="button" class="line" id="ask">咨询</button></nav>
+<dialog id="menu-d" class="sheet"><a href="#home">首页</a><a href="#cab">嘉一的收藏柜</a><a href="#new">今日到货</a><a href="#all">全部商品</a><a href="#try-real">拎起来看看</a><a href="#sell">寄售与回收</a><a href="#journal">典藏志</a><button type="button" class="line" data-x>关闭</button></dialog>
+<dialog id="ask-d" class="sheet"><h2>咨询</h2><p id="ask-t"></p><button type="button" class="btn" id="copy">复制这段话</button><small>演示版还没有接微信。拿到嘉一的微信后，这里直接跳到顾问。</small><button type="button" class="line" data-x>关闭</button></dialog>
+<dialog id="zoom-d"><div><img alt=""></div><button type="button" class="line" data-x>关闭</button></dialog>
+
+<dialog id="read-d" class="sheet"><h2></h2><div></div><button type="button" class="line" data-x>关闭</button></dialog>
+<div id="ar" data-mode="show" hidden role="dialog" aria-label="拎起来看看">
+  <div id="stage"><video id="video" playsinline muted></video><canvas id="haze" width="24" height="40"></canvas><canvas id="cap" width="16" height="9"></canvas><img id="photo" alt="你选的照片"><canvas id="gl" tabindex="0" aria-label="金粉聚成的包。左右拖动可以转动。"></canvas><div id="dim" aria-hidden="true"><span></span></div></div>
+  <div class="atop"><button id="back" type="button">返回</button><span><button id="mute" type="button">声音 开</button><button type="button" id="ar-ask">咨询</button></span></div>
+  <section id="intro"><h2 id="ar-name"></h2><p id="ar-size"></p></section>
+  <div id="swap" role="group" aria-label="换一只包"></div>
+  <p id="tip" role="status"></p><div id="load"><i></i><span></span></div>
+  <div class="abot">
+    <div class="row live" id="holds" role="group" aria-label="怎么拿"><button type="button" data-hold="grip">提着</button><button type="button" data-hold="palm">托着</button></div>
+    <div class="row" id="fit"><span>手长</span><button type="button" id="less" aria-label="手长减少">−</button><output id="len"></output><button type="button" id="more" aria-label="手长增加">+</button></div>
+    <div class="row" id="acts"><button type="button" class="main" id="cam">放到我手上</button><label class="alt" for="file">用照片试</label><input id="file" type="file" accept="image/*"><button type="button" class="alt live" id="round">转一圈</button><button type="button" class="main live" id="snap">拍一张</button><button type="button" class="alt live" id="tune" aria-expanded="false">对大小</button><button type="button" class="alt live" id="flip">换镜头</button></div>
+    <small id="note">会用到摄像头。画面只在你的手机上处理，不会上传。</small>
+  </div>
+  <dialog id="shot" class="sheet"><img alt="试包照片"><p>长按图片可以保存</p><button type="button" class="line">关闭</button></dialog>
+</div>
+<script src="sound.js"></script><script type="module" src="site.js"></script>
+</body></html>
