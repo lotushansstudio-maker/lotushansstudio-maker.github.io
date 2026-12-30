@@ -8,9 +8,9 @@ const P=[ // w：大约的宽度（厘米），只给包用。new：新近入藏
  {id:'kelly',name:'Hermès Kelly',desc:'黑色牛皮，金色扣',t:'包袋',w:28,handle:1},
  {id:'daytona',name:'Rolex Daytona',desc:'白色表盘，钢表带',t:'腕表'},
  {id:'birkin',name:'Hermès Birkin',desc:'白色鳄鱼皮',t:'包袋',w:25,handle:1},
- {id:'c1112',name:'Chanel 11.12 口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:25.5},
+ {id:'c1112f',name:'Chanel 11.12 口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:25.5},
  {id:'alhambra',name:'Van Cleef Alhambra',desc:'五花手链，黑玛瑙',t:'首饰'},
- {id:'triomphe',name:'Celine Triomphe',desc:'酒红色牛皮，金色扣',t:'包袋',w:22.5,new:1},
+ {id:'triomphe',name:'Celine Triomphe',desc:'酒红色牛皮，金色扣',t:'包袋',w:18.5,new:1},
  {id:'lady',name:'Dior Lady Dior',desc:'浅色藤格纹，黑色提手',t:'包袋',w:17,handle:1},
  {id:'nautilus',name:'Patek Philippe Nautilus',desc:'蓝色表盘，钢表带',t:'腕表',new:1},
  {id:'noe',name:'Louis Vuitton Noé',desc:'老花水桶包',t:'包袋',w:27,handle:1},
@@ -20,7 +20,7 @@ const P=[ // w：大约的宽度（厘米），只给包用。new：新近入藏
  {id:'c255',name:'Chanel 2.55 口盖包',desc:'黑色菱格皮，金色链扣',t:'包袋',w:25.5},
  {id:'tank',name:'Cartier Tank',desc:'金色表壳镶钻，黑色表带',t:'腕表'},
  {id:'panther',name:'Cartier Panthère',desc:'金色猎豹手镯',t:'首饰'},
- {id:'grey',name:'Celine Triomphe',desc:'浅灰色牛皮，金色扣',t:'包袋',w:22.5},
+ {id:'grey',name:'Celine Triomphe',desc:'浅灰色牛皮，金色扣',t:'包袋',w:18.5},
  {id:'sub',name:'Rolex Submariner',desc:'黑色表盘，钢表带',t:'腕表'},
  {id:'clara',name:'Celine Boston',desc:'老花圆筒包，棕色皮',t:'包袋',w:20,handle:1},
  {id:'love',name:'Cartier Love',desc:'黄金手镯',t:'首饰'},
@@ -30,15 +30,32 @@ const P=[ // w：大约的宽度（厘米），只给包用。new：新近入藏
  {id:'gmt',name:'Rolex GMT-Master II',desc:'黑色表盘，蓝红表圈',t:'腕表'},
  {id:'bzero',name:'Bulgari B.zero1',desc:'黄金戒指',t:'首饰'},
  {id:'earring',name:'Van Cleef Alhambra 耳环',desc:'白贝母',t:'首饰'},
+ {id:'birkinb',name:'Hermès Birkin',desc:'黑色鳄鱼皮，银色扣镶钻',t:'包袋',w:25,handle:1},
+ {id:'kelly25',name:'Hermès Kelly',desc:'黑色鳄鱼皮，金色扣',t:'包袋',w:25,handle:1},
+ {id:'ladyb',name:'Dior Lady Dior',desc:'黑色藤格纹，金色吊饰',t:'包袋',w:17,handle:1},
+ {id:'triob',name:'Celine Triomphe',desc:'黑色亮面牛皮',t:'包袋',w:18.5},
+ {id:'ap',name:'Audemars Piguet Royal Oak',desc:'蓝色表盘，钢表带',t:'腕表'},
+ {id:'cala',name:'Patek Philippe Calatrava',desc:'黑色表盘，黑色皮表带',t:'腕表'},
+ {id:'aqua',name:'Patek Philippe Aquanaut',desc:'黑色表盘，黑色胶表带',t:'腕表'},
+ {id:'dj',name:'Rolex Datejust',desc:'蓝色表盘，钢表带',t:'腕表'},
+ {id:'santosg',name:'Cartier Santos',desc:'金色和钢拼色表带',t:'腕表'},
+ {id:'vcad',name:'Van Cleef Alhambra',desc:'五花手链，黄金镶钻',t:'首饰'},
+ {id:'viper',name:'Bulgari Serpenti Viper',desc:'黄金手镯，镶钻',t:'首饰'},
+ {id:'vring',name:'Bulgari Serpenti Viper 戒指',desc:'黄金，镶钻',t:'首饰'},
+ {id:'bz3',name:'Bulgari B.zero1',desc:'黄金戒指，三环',t:'首饰'},
+ {id:'clou',name:'Cartier Juste un Clou',desc:'黄金钉子手镯',t:'首饰'},
+ {id:'hw',name:'Tiffany HardWear',desc:'黄金链条手链',t:'首饰'},
  {id:'real',name:'Chanel 迷你口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:19.7,real:1,handle:1} ];
 for(const p of P) p.src??=`cut/${p.id}.webp`;
 const by=Object.fromEntries(P.map(p=>[p.id,p]));
 
-for(const el of all('.scene')) el.querySelector('.bg').src=`img/${el.dataset.s}-k.webp`;
+function dress(look){ for(const el of all('.scene')) el.querySelector('.bg').src=`img/${el.dataset.s}-${look}.webp`;
+  const b=$('look'); b.setAttribute('aria-label',look==='k'?'换成白色版':'换成黑色版'); document.querySelector('meta[name=theme-color]').content=look==='k'?'#070203':'#e6dccd'; }
+Look.on(dress); dress(Look.now); $('look').onclick=()=>{ Snd.boot(); Snd.tap(); Look.flip(); };
 
 /* 三维收藏柜。手机不支持时，下面的内容照常能看 */
 let film; const tabs=all('#cabs button'), mark=i=>tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j)); tabs.forEach((b,i)=>b.onclick=()=>{ Snd.tap(); film?.go(i); mark(i); }); mark(0);
-import('./film.js').then(m=>{ film=m.mount({root:$('film'),Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); if(location.hash==='#sell') film.open(true); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); document.documentElement.classList.remove('locked'); });
+import('./film.js').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); if(location.hash==='#sell') film.open(true); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); document.documentElement.classList.remove('locked'); });
 
 /* 寄售和典藏志 */
 let way='寄售'; for(const b of all('[data-way]')) b.onclick=()=>{ way=b.dataset.way; $('sell-d').querySelector('h2').textContent=way; pop('sell-d'); };

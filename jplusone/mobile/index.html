@@ -10,12 +10,16 @@
 <meta name="theme-color" content="#070203">
 <link rel="icon" href="data:,">
 <script>
-// 先只做深色，满意后再加浅色
-const Look={now:'k',on(){}}; document.documentElement.dataset.look='k';
+// 外观：客人手动选过的优先，否则跟随系统
+const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers-color-scheme:dark)'), subs=[]; let own=null; try{ own=localStorage.getItem('look'); }catch(e){}
+  const sys=()=>root.dataset.theme?root.dataset.theme==='dark'?'k':'w':dark.matches?'k':'w';
+  const set=()=>{ const v=own||sys(); if(root.dataset.look!==v){ root.dataset.look=v; subs.forEach(f=>f(v)); } };
+  dark.addEventListener?.('change',set); new MutationObserver(set).observe(root,{attributes:true,attributeFilter:['data-theme']}); set();
+  return { get now(){return root.dataset.look}, on:f=>subs.push(f), flip(){ const to=this.now==='k'?'w':'k'; own=to===sys()?null:to; try{ own?localStorage.setItem('look',own):localStorage.removeItem('look'); }catch(e){} set(); } }; })();
 </script>
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ar.css"></head>
 <body>
-<header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="menu">菜单</button></header>
+<header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="look"><i></i></button><button type="button" id="menu">菜单</button></header>
 <main id="home">
   <section id="film" aria-label="嘉一的收藏柜"><div class="pin"><canvas aria-label="一座三维收藏柜。轻推或点一下，柜门打开。左右划换柜子，点一件藏品看档案。"></canvas><div class="veil"><i class="seal"></i></div><div class="shade"></div>
     <div class="say" data-at="0"><h1>经典不止一程</h1><button type="button" class="btn" data-jump="1">看藏品</button></div>

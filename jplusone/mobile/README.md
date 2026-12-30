@@ -4,7 +4,7 @@
 
 网址：https://lotushansstudio-maker.github.io/jplusone/mobile/
 
-- `index.html`、`style.css`：页面结构和样式，目前只有深色
+- `index.html`、`style.css`：页面结构和样式，黑白两版，跟随系统，右上角可切换
 - `film.js`：推门和四个可以左右划的 3D 收藏柜（three.js）
 - `site.js`：商品数据和页面切换
 - `ar.js`、`ar.css`、`hand.js`：试包

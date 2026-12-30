@@ -1,36 +1,42 @@
 // 真 3D 收藏柜：手指一推或点一下，柜门自己开完就撤掉；四个柜子首尾相接，左右都能一直划。灯光和影子在 Blender 里烘焙好，商品按浮雕鼓起来
 // t 是推门的进度（0 关，1 开），s 是停在第几个柜子（一直往右会从 3 接回 0）
-import {WebGLRenderer,Scene,Group,Mesh,Points,PerspectiveCamera,ShaderMaterial,BufferGeometry,PlaneGeometry,BufferAttribute,TextureLoader,WebGLRenderTarget,Vector2,Vector3,Raycaster,NoColorSpace,LinearSRGBColorSpace,LinearFilter,LinearMipmapLinearFilter,DoubleSide,AdditiveBlending,CustomBlending,OneFactor,OneMinusSrcAlphaFactor} from './lib/three.js';
+import {WebGLRenderer,Color,Scene,Group,Mesh,Points,PerspectiveCamera,ShaderMaterial,BufferGeometry,PlaneGeometry,BufferAttribute,TextureLoader,WebGLRenderTarget,Vector2,Vector3,Raycaster,NoColorSpace,LinearSRGBColorSpace,LinearFilter,LinearMipmapLinearFilter,DoubleSide,AdditiveBlending,CustomBlending,OneFactor,OneMinusSrcAlphaFactor} from './lib/three.js';
 const V=(x,y,z)=>new Vector3(x,z,-y), clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{ t=clamp(t); return t*t*t*(t*(t*6-15)+10); }, span=(t,a,b)=>ease((t-a)/(b-a)), damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt));
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, P=6.8, N=4, mod=x=>((x%N)+N)%N, near4=(i,x)=>i+N*Math.round((x-i)/N);
 
 /* 每个柜子一盏总灯；第一个柜子开门时从上往下亮 */
 const LIGHT=`
-uniform float lit[4];uniform float side,level,spotI,rise;uniform vec3 spot;
+uniform float lit[4];uniform float side,level,spotI,rise,day;uniform vec3 spot,bg;
 float lamp(vec3 p){if(p.z>.2||p.y>13.1)return 1.;float c=mod(floor(p.x/${P.toFixed(1)}+.5)+.01,4.);float on=lit[int(c)];if(c<.5)on*=smoothstep(0.,1.,rise*2.6-(12.9-p.y)*.147);return on;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-vec3 room(vec3 k,vec3 p){k*=mix(vec3(1.),vec3(.62,.48,.62),smoothstep(.10,.34,k.r-k.g));float on=lamp(p);vec3 d=p-spot;float s=exp(-dot(d,d)*.34)*spotI;
- vec3 n=k*mix(.05,1.,on)*(1.+s*.8)+k*k*s*.3;float hi=max(n.r,max(n.g,n.b));return n*(1.-.3*smoothstep(.5,1.1,hi))*level;}`;
+vec3 room(vec3 k,vec3 w,vec3 p){k*=mix(vec3(1.),vec3(.62,.48,.62),smoothstep(.10,.34,k.r-k.g));float on=lamp(p);vec3 d=p-spot;float s=exp(-dot(d,d)*.34)*spotI;
+ vec3 n=k*mix(.05,1.,on)*(1.+s*.8)+k*k*s*.3;float hi=max(n.r,max(n.g,n.b));n*=(1.-.3*smoothstep(.5,1.1,hi))*level;
+ w=max(w,vec3(.40,.33,.26));vec3 a=mix(bg,w*mix(.86,1.,on)*(1.+s*.1),level);return mix(n,a,day);}`;
 const VS=`varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 
-export function mount({root,Snd,busy,pick,turned}){
+const NIGHT=new Vector3(.027,.008,.011), DAY=new Vector3(.902,.863,.804);
+export function mount({root,Look,Snd,busy,pick,turned}){
 const canvas=root.querySelector('canvas'), shade=root.querySelector('.shade'), pin=root.querySelector('.pin'), says=[...root.querySelectorAll('.say')].map(e=>({e,a:+e.dataset.at}));
 const r=new WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'}); r.outputColorSpace=LinearSRGBColorSpace; r.setClearColor(0x070203,1);
 const scene=new Scene(), world=new Group(), camera=new PerspectiveCamera(30,1,.1,90), loader=new TextureLoader(); scene.add(world,camera);
 let dpr=Math.min(devicePixelRatio||1,2), W=1, H=1, slow=0;
 const rt=new WebGLRenderTarget(2,2,{minFilter:LinearFilter,magFilter:LinearFilter});
-const u={time:{value:0},side:{value:1},lit:{value:new Float32Array(4)},level:{value:0},rise:{value:0},spot:{value:new Vector3(0,7,0)},spotI:{value:0},key:{value:new Vector3(-3,14,8)},refl:{value:rt.texture},res:{value:new Vector2(1,1)}};
+const u={time:{value:0},side:{value:1},day:{value:0},bg:{value:new Vector3()},lit:{value:new Float32Array(4)},level:{value:0},rise:{value:0},spot:{value:new Vector3(0,7,0)},spotI:{value:0},key:{value:new Vector3(-3,14,8)},refl:{value:rt.texture},res:{value:new Vector2(1,1)}};
 const tex=f=>{ let t; const p=new Promise((ok,no)=>{ t=loader.load('film/'+f,ok,undefined,()=>no(Error(f))); }); t.colorSpace=NoColorSpace; t.minFilter=LinearMipmapLinearFilter; t.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy()); t.ready=p; return t; };
+/* 黑白两套贴图：只下当前这一套，换颜色时再下另一套，下好了才慢慢变过去 */
+const pairs=[], wanted=new Set([Look.now]); let dayTo=Look.now==='w'?1:0; u.day.value=dayTo;
+const pair=name=>{ const got={}, q={k:{value:null},w:{value:null},load:l=>got[l]??=(()=>{ const t=tex(l+'_'+name+'.webp'), o=l==='k'?'w':'k'; q[l].value=t; q[o].value??=t; return t.ready.then(()=>r.initTexture(t)); })()}; q.ready=Promise.all([...wanted].map(q.load)); pairs.push(q); return q; };
+Look.on(l=>{ wanted.add(l); Promise.all(pairs.map(q=>q.load(l))).then(()=>{ if(Look.now===l) dayTo=l==='w'?1:0; }).catch(e=>console.error(e)); });
 const get=f=>fetch('film/'+f).then(x=>{ if(!x.ok) throw Error(f); return x.json(); });
-const baked=(map,op)=>new ShaderMaterial({side:DoubleSide,transparent:!!op,uniforms:{...u,map:{value:map},op:op||{value:1}},vertexShader:VS,fragmentShader:`uniform sampler2D map;uniform float op;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<-.002)discard;vec3 c=room(texture2D(map,vUv).rgb,vec3(vW.x,vW.y*side,vW.z));gl_FragColor=vec4(c+(hash(gl_FragCoord.xy)-.5)/200.,op);}`});
-const floorM=map=>new ShaderMaterial({uniforms:{...u,map:{value:map}},vertexShader:VS,fragmentShader:`uniform sampler2D map,refl;uniform vec2 res;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){vec3 c=texture2D(map,vUv).rgb*level;vec2 q=gl_FragCoord.xy/res;vec3 l=vec3(0.);float a=hash(gl_FragCoord.xy)*6.283;for(int i=0;i<6;i++){float f=(float(i)+.5)/6.,b=a+float(i)*2.4;l+=texture2D(refl,q+vec2(cos(b),sin(b)*2.2)*sqrt(f)*.008).rgb;}gl_FragColor=vec4(c+l/6.*.42,1.);}`});
+const baked=(map,op)=>new ShaderMaterial({side:DoubleSide,transparent:!!op,uniforms:{...u,mk:map.k,mw:map.w,op:op||{value:1}},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw;uniform float op;varying vec2 vUv;varying vec3 vW;${LIGHT}
+ void main(){if(vW.y*side<-.002)discard;vec3 c=room(texture2D(mk,vUv).rgb,texture2D(mw,vUv).rgb,vec3(vW.x,vW.y*side,vW.z));gl_FragColor=vec4(c+(hash(gl_FragCoord.xy)-.5)/200.,op);}`});
+const floorM=map=>new ShaderMaterial({uniforms:{...u,mk:map.k,mw:map.w},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw,refl;uniform vec2 res;varying vec2 vUv;varying vec3 vW;${LIGHT}
+ void main(){vec3 c=mix(texture2D(mk,vUv).rgb*level,texture2D(mw,vUv).rgb,day);vec2 q=gl_FragCoord.xy/res;vec3 l=vec3(0.);float a=hash(gl_FragCoord.xy)*6.283;for(int i=0;i<6;i++){float f=(float(i)+.5)/6.,b=a+float(i)*2.4;l+=texture2D(refl,q+vec2(cos(b),sin(b)*2.2)*sqrt(f)*.008).rgb;}l/=6.;gl_FragColor=vec4(mix(c+l*.42,mix(c,l,.1),day),1.);}`});
 const trimM=()=>new ShaderMaterial({uniforms:{...u},vertexShader:VS,fragmentShader:`varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<-.002)discard;vec3 p=vec3(vW.x,vW.y*side,vW.z);float on=lamp(p-vec3(0.,0.,.4));float g=pow(.5+.5*sin(p.x*1.1+p.y*.8-cameraPosition.x*.9-cameraPosition.y*.7),4.);vec3 d=p-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(vec3(.70,.48,.25)*(.14+.42*on+.5*g*on+s*.4)*level,1.);}`});
+ void main(){if(vW.y*side<-.002)discard;vec3 p=vec3(vW.x,vW.y*side,vW.z);float on=lamp(p-vec3(0.,0.,.4));float g=pow(.5+.5*sin(p.x*1.1+p.y*.8-cameraPosition.x*.9-cameraPosition.y*.7),4.);vec3 d=p-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.70,.48,.25)*(.14+.42*on+.5*g*on+s*.4)*level,mix(bg,vec3(.72,.55,.34)*(.8+.42*g),level),day),1.);}`});
 const decal=(map,w,h,parent,op)=>{ const o=new Mesh(new PlaneGeometry(w,h),new ShaderMaterial({transparent:true,depthWrite:false,side:DoubleSide,uniforms:{...u,map:{value:map},op,sweep:{value:-2},off:{value:new Vector2()},rep:{value:new Vector2(1,1)}},vertexShader:VS,fragmentShader:`uniform sampler2D map;uniform vec2 off,rep;uniform float op,sweep;varying vec2 vUv;varying vec3 vW;${LIGHT}
- void main(){if(vW.y*side<0.)discard;float k=texture2D(map,off+vUv*rep).a;float g=.74+.26*sin(vW.x*1.1+vW.y*1.3+.6);float b=exp(-pow((vW.x+vW.y*.35-sweep)*1.1,2.));vec3 d=vW-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(vec3(.93,.72,.46)*g*(.82+b*.75+s*.35)*level,k*op);}`})); parent.add(o); return o; };
+ void main(){if(vW.y*side<0.)discard;float k=texture2D(map,off+vUv*rep).a;float g=.74+.26*sin(vW.x*1.1+vW.y*1.3+.6);float b=exp(-pow((vW.x+vW.y*.35-sweep)*1.1,2.));vec3 d=vW-spot;float s=exp(-dot(d,d)*.3)*spotI;gl_FragColor=vec4(mix(vec3(.93,.72,.46)*g*(.82+b*.75+s*.35)*level,vec3(.42,.10,.13)*(1.+b*.5+s*.3),day),k*op);}`})); parent.add(o); return o; };
 
 /* 商品：所有照片走同一套光，gain 把不同来源的明暗拉到一起 */
 const blend={side:DoubleSide,transparent:true,blending:CustomBlending,blendSrc:OneFactor,blendDst:OneMinusSrcAlphaFactor}, items={};
@@ -45,26 +51,26 @@ const relief=({id,h,r:ratio,g:gain=1,s:gloss=.35,d:depth=.2})=>{ const map=tex('
   // 顶灯从上往下弱，脚边压一点暗，和柜子里的光对上
   float top=mix(.74,1.1,vUv.y)*mix(.72,1.,smoothstep(0.,.09,vUv.y));
   vec3 n=(a*(.12+kc*d*(1.+sp*.55)*1.45*top+fc*f*.2)+(kc*s*(1.+sp)+fc*s2*.4)*(.22+a*1.3))*mix(.04,1.,on);
-  vec3 c=pow(tone(n*level),vec3(1./2.2));float al=side<0.?1.:t.a;gl_FragColor=vec4(c*al,al);}`});
+  vec3 w=a*(mix(gain,1.,.35)/gain)*vec3(1.06,1.,.9)*(.62+.72*d)*top*mix(.8,1.,on)+vec3(1.,.96,.9)*(s*.5+s2*.25)*(.3+a);vec3 c=mix(pow(tone(n*level),vec3(1./2.2)),pow(tone(w),vec3(1./2.2)),day);float al=side<0.?1.:t.a;gl_FragColor=vec4(c*al,al);}`});
  const o=new Mesh(g,m); o.name=id; o.frustumCulled=false; o.ready=Promise.all([map.ready,nor.ready]); return o; };
 
 let L, R, floor, back, motes, ready=false, lay; const fade={value:1}, cabs=[], have=[0,0,0,0];
 const geom=d=>{ const g=new BufferGeometry(); g.setAttribute('position',new BufferAttribute(new Float32Array(d.p),3)); g.setAttribute('uv',new BufferAttribute(new Float32Array(d.u),2)); g.setIndex(d.i); return g; };
 const add=(g,m,p=world)=>{ const o=new Mesh(g,m); p.add(o); return o; };
-async function cabinet(i){ const g=new Group(); g.position.x=i*P; const map=tex(`body${i}.webp`), geo=await get(`geo${i}.json`), all=[]; await map.ready;
+async function cabinet(i){ const g=new Group(); g.position.x=i*P; const map=pair(`body${i}`), geo=await get(`geo${i}.json`), all=[]; await map.ready;
  for(const row of lay[i].rows) for(const it of row.items){ const m=relief(it); m.position.copy(V(it.x,.42,it.z)); m.userData={...it,cab:i,home:m.position.clone(),near:0}; all.push(m); }
- await Promise.all(all.map(m=>m.ready)); add(geom(geo['body'+i]),baked(map),g); add(geom(geo['trim'+i]),trimM(),g); for(const m of all){ items[m.name]=m; g.add(m); r.initTexture(m.material.uniforms.map.value); r.initTexture(m.material.uniforms.nor.value); } r.initTexture(map);
+ await Promise.all(all.map(m=>m.ready)); add(geom(geo['body'+i]),baked(map),g); add(geom(geo['trim'+i]),trimM(),g); for(const m of all){ items[m.name]=m; g.add(m); r.initTexture(m.material.uniforms.map.value); r.initTexture(m.material.uniforms.nor.value); }
  g.visible=false; world.add(g); cabs[i]=g; have[i]=1; }
 async function build(){
- const seal=tex('seal.png'), dot=tex('dot.png'), dl=tex('k_doorL.webp'), dr=tex('k_doorR.webp'), [geo]=await Promise.all([get('geo.json'),get('lay.json').then(x=>lay=x),seal.ready,dot.ready,dl.ready,dr.ready]);
+ const seal=tex('seal.png'), dot=tex('dot.png'), dl=pair('doorL'), dr=pair('doorR'), [geo]=await Promise.all([get('geo.json'),get('lay.json').then(x=>lay=x),seal.ready,dot.ready,dl.ready,dr.ready]);
  const door=(n,s,map)=>{ const p=new Group(); p.position.set(s*3.4,0,.3); world.add(p); const m=add(geom(geo[n]),baked(map,fade),p); m.position.set(-s*3.4,0,-40);
   const face=(map,w,h,x,y)=>{ const q=decal(map,w,h,p,fade); q.position.set(x-s*3.4,y,.068); return q; }, q=face(seal,1.5,3,s*.75,7.35); q.material.uniforms.rep.value.set(.5,1); q.material.uniforms.off.value.set(s<0?0:.5,0);
   const e=.022; for(const[w,h,x,y]of[[e,12.1,s*3.1,6.6],[2.75,e,s*1.725,12.65],[2.75,e,s*1.725,.55],[e,3.55,s*.35,10.875],[e,5.05,s*.35,3.075],[e*1.5,13.2,s*.02,6.6]]) face(dot,w,h,x,y); return p; };
  L=door('doorL',-1,dl); R=door('doorR',1,dr); show(); // 柜门好了就先给客人看
- const fl=tex('k_floor.webp'), bk=tex('k_back.webp'); await Promise.all([fl.ready,bk.ready,cabinet(0)]);
+ const fl=pair('floor'), bk=pair('back'); await Promise.all([fl.ready,bk.ready,cabinet(0)]);
  back=add(geom(geo.back),baked(bk)); floor=add(geom(geo.floor),floorM(fl)); floor.renderOrder=-2;
  { const n=50, p=new Float32Array(n*3), q=new Float32Array(n); for(let i=0;i<n;i++){ p[i*3]=(Math.random()-.5)*9; p[i*3+1]=Math.random()*15; p[i*3+2]=Math.random()*7+.5; q[i]=Math.random(); } const g=new BufferGeometry(); g.setAttribute('position',new BufferAttribute(p,3)); g.setAttribute('s',new BufferAttribute(q,1));
-  motes=new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,px:{value:1}},vertexShader:`attribute float s;uniform float time,px;varying float a;void main(){vec3 p=position;p.y=mod(p.y+time*(.03+s*.05),15.);p.x+=sin(time*.2+s*40.)*.3;vec4 v=modelViewMatrix*vec4(p,1.);a=(.25+.75*s)*(.5+.5*sin(time*(.4+s)+s*90.))*smoothstep(1.,3.,-v.z);gl_PointSize=min(px*(.014+.02*s)/-v.z,8.);gl_Position=projectionMatrix*v;}`,fragmentShader:`uniform float level;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.78,.5)*smoothstep(.5,0.,d)*a*.4*level,1.);}`})); motes.frustumCulled=false; scene.add(motes); resize(); }
+  motes=new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,px:{value:1}},vertexShader:`attribute float s;uniform float time,px;varying float a;void main(){vec3 p=position;p.y=mod(p.y+time*(.03+s*.05),15.);p.x+=sin(time*.2+s*40.)*.3;vec4 v=modelViewMatrix*vec4(p,1.);a=(.25+.75*s)*(.5+.5*sin(time*(.4+s)+s*90.))*smoothstep(1.,3.,-v.z);gl_PointSize=min(px*(.014+.02*s)/-v.z,8.);gl_Position=projectionMatrix*v;}`,fragmentShader:`uniform float level,day;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.78,.5)*smoothstep(.5,0.,d)*a*.4*level*(1.-day),1.);}`})); motes.frustumCulled=false; scene.add(motes); resize(); }
  r.compile(scene,camera); ready=true; root.classList.add('ready');
  (async()=>{ for(const i of[1,3,2]) await cabinet(i).catch(()=>cabinet(i)).catch(e=>console.error(e)); root.classList.add('full'); })();
 }
@@ -108,6 +114,7 @@ function act(dt){
  // 第一次开门后，柜子自己往旁边挪一点再回来，让客人知道可以左右划
  if(opened&&!hinted&&have[1]){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
  const touched=at&&performance.now()-atT<1600; lag.x=damp(lag.x,touched?lag.tx||0:Math.sin(now*.4)*.35,2.4,dt); lag.y=damp(lag.y,touched?lag.ty||0:0,2.4,dt);
+ u.day.value=damp(u.day.value,dayTo,calm?99:5,dt); if(Math.abs(u.day.value-dayTo)<.002) u.day.value=dayTo; { const b=u.bg.value.lerpVectors(NIGHT,DAY,u.day.value); r.setClearColor(new Color().setRGB(b.x,b.y,b.z),1); }
  shoot(t); u.level.value=calm?1:ease(now/1.4);
  const a=mix(calm?.02:.028+.018*Math.sin(now*.9)*ease((now-1.6)/1.5)+.03*ease((now-1.2)/1.6),1.95,span(t,.08,.86))*(ready?1:.35); L.rotation.y=-a; R.rotation.y=a; fade.value=1-span(t,.6,.84); L.visible=R.visible=fade.value>.01; for(const g of[L,R]) g.children[0].material.depthWrite=fade.value>.5;
  const sw=mix(-4,9,clamp(((now-.6)%7)/2.8)); for(const g of[L,R]) for(const o of g.children) if(o.material.uniforms.sweep) o.material.uniforms.sweep.value=sw;
