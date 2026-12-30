@@ -18,35 +18,28 @@ const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers
 </script>
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ar.css"></head>
 <body>
-<header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="look"></button><button type="button" id="menu">菜单</button></header>
+<header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="menu">菜单</button></header>
 <main id="home">
-  <section id="film" aria-label="嘉一的收藏柜"><div class="pin"><canvas aria-label="一座三维收藏柜。往下滑，柜门打开，灯一格一格亮起来。点一件商品可以取出来。"></canvas><div class="veil"><i class="seal"></i></div><div class="shade"></div>
-    <div class="say" data-at="0"><h1>经典不止一程</h1><button type="button" class="go" data-jump="1">往下滑，推开柜门</button></div>
-    <div class="say" data-at="1"><h2>嘉一的收藏柜</h2><p>手指滑到哪，灯照到哪。点一件取出来。</p></div>
-    <div class="say" data-at="2"><h2>Hermès Kelly</h2><p>黑色牛皮，金色扣</p><button type="button" class="go" data-take="kelly">取出来看</button></div>
-    <div class="say" data-at="3"><h2>Celine Triomphe</h2><p>酒红色牛皮，金色扣</p><button type="button" class="go" data-take="triomphe">取出来看</button></div>
-    <div class="say" data-at="4.05" data-to="4.95"><h2>Chanel 迷你口盖包</h2><p>实物拍了一圈。继续滑，它转给你看。</p><button type="button" class="go" data-take="real">取出来看</button></div>
-    <div class="say" data-at="6"><h2>Rolex Daytona</h2><p>白色表盘，钢表带</p><button type="button" class="go" data-take="daytona">取出来看</button></div>
-    <div class="say" data-at="7"><h2>拉开抽屉，是珠宝</h2><p>点一件，拿到灯下看。</p></div>
-    <div class="say" data-at="8.1" data-to="9"><h2>拎在手上，看多大</h2><p>打开摄像头，金粉会在你手边聚成这只包。</p><a class="btn" href="#try-real">拎起来看看</a></div>
-    <div class="rail" aria-hidden="true"><i></i></div>
-    <div class="out" inert><button type="button" class="close" aria-label="放回柜子">放回去</button><h2></h2><p></p><div><a class="btn wear" href="#try-real">拎起来看看</a><a class="line more" href="#all">看详情</a></div><nav><button type="button" data-step="-1">上一件</button><button type="button" data-step="1">下一件</button></nav></div>
+  <section id="film" aria-label="嘉一的收藏柜"><div class="pin"><canvas aria-label="一座三维收藏柜。往下滑，柜门打开，灯一格一格亮起来。点一件藏品可以取出来。"></canvas><div class="veil"><i class="seal"></i></div><div class="shade"></div>
+    <div class="say" data-at="0"><h1>经典不止一程</h1><button type="button" class="btn" data-jump="1">看藏品</button></div>
+    <div class="say" data-at="1"><h2>嘉一的收藏柜</h2><p>点一件，取出来看。</p></div>
+    <div class="say" data-at="2" data-to="4"><h2>Chanel 迷你口盖包</h2><p>本期主角。继续滑，它转给你看。</p><a class="go" href="#p-real">看档案</a></div>
+    <div class="out" inert><button type="button" class="close" aria-label="放回柜子">放回去</button><h2></h2><p></p><div><a class="btn more" href="#all">看档案</a></div></div>
   </div></section>
-  <section class="band" id="new"><h2>今日到货</h2><div class="row-x" id="fresh"></div><a class="go" href="#all">看全部商品</a></section>
-  <section class="band" id="proof"><h2>放大到每一针</h2><p>手指按住图片移动，看走线和锁扣。</p><div class="loupe" id="loupe"><img src="film/p-macro-q.jpg" alt="白色鳄鱼皮包的锁扣和走线近照" loading="lazy"><i></i></div><ul><li><b>真伪核验</b>皮料、五金、刻印、走线</li><li><b>成色分级</b>统一标准，附细节照片</li><li><b>瑕疵披露</b>看得到的都写出来</li></ul></section>
-  <section class="band" id="sell"><h2>下一件，也许在你的衣柜里</h2><p>写上型号，生成一段文字发给顾问估价。</p><form id="sellform"><label for="model">品牌和型号</label><input id="model" type="text" placeholder="例如 Chanel 口盖包" required><fieldset><legend>想怎么处理</legend><label><input type="radio" name="way" value="寄售" checked><span>寄售</span></label><label><input type="radio" name="way" value="回收"><span>回收</span></label><label><input type="radio" name="way" value="先问问"><span>先问问</span></label></fieldset><button class="btn">生成估价文字</button></form></section>
-  <section class="band" id="journal"><h2>典藏志</h2><div class="arts"></div></section>
-  <footer><i class="seal"></i><p>嘉一奢品，新加坡回收，二手奢侈品。</p><small>这是网站演示。图片为配图，尺寸为约数，以后换成实拍。二手商品展示，与品牌官方无关。</small></footer>
+  <section class="band" id="new"><h2>新近入藏</h2><div class="grid" id="fresh"></div><a class="go" href="#all">看全部藏品</a></section>
+  <section class="band" id="sell"><h2>私人委托</h2><p>寄售或回收，先选一种。</p><div class="ways"><button type="button" data-way="寄售"><b>寄售</b><span>放在嘉一代为出售</span></button><button type="button" data-way="回收"><b>回收</b><span>嘉一直接买下</span></button></div></section>
+  <footer><i class="seal"></i><p>嘉一奢品，新加坡，二手奢侈品。</p><small>这是测试网站。部分图片为配图，以后换成实拍。二手藏品展示，与品牌官方无关。</small></footer>
 </main>
-<main id="all" hidden><h1>全部商品</h1><div class="chips" role="group" aria-label="分类"></div><div class="grid"></div></main>
-<main id="item" hidden><section class="scene item" data-s="item" style="--p:.588"><div class="plate"><img alt="" class="bg"></div><button type="button" class="obj" id="zoom" aria-label="放大看"><img id="p-img" alt=""><img id="p-ref" alt="" aria-hidden="true"></button>
-  <div class="info"><h1 id="p-name"></h1><p id="p-desc"></p><p id="p-size"></p></div></section><section id="p-shots" hidden><h2>嘉一实拍</h2><div></div></section></main>
-<nav id="bar"><a class="btn" id="try">拎起来看看</a><button type="button" class="line" id="ask">咨询</button></nav>
-<dialog id="menu-d" class="sheet"><a href="#home">首页</a><a href="#cab">嘉一的收藏柜</a><a href="#new">今日到货</a><a href="#all">全部商品</a><a href="#try-real">拎起来看看</a><a href="#sell">寄售与回收</a><a href="#journal">典藏志</a><button type="button" class="line" data-x>关闭</button></dialog>
-<dialog id="ask-d" class="sheet"><h2>咨询</h2><p id="ask-t"></p><button type="button" class="btn" id="copy">复制这段话</button><small>演示版还没有接微信。拿到嘉一的微信后，这里直接跳到顾问。</small><button type="button" class="line" data-x>关闭</button></dialog>
+<main id="all" class="page" hidden><h1>藏品</h1><div class="chips" role="group" aria-label="分类"></div><img id="tray" src="film/p-drawer.jpg" alt="丝绒抽屉里的珠宝" loading="lazy" hidden><div class="grid"></div></main>
+<main id="journal" class="page" hidden><h1>典藏志</h1><div class="arts"></div></main>
+<main id="item" hidden><section class="scene item on" data-s="item" style="--p:.588"><div class="plate"><img alt="" class="bg"></div><button type="button" class="obj" id="zoom" aria-label="放大看"><img id="p-img" alt=""><img id="p-ref" alt="" aria-hidden="true"></button></section>
+  <section class="info"><h1 id="p-name"></h1><p id="p-desc"></p><dl id="p-file"></dl></section><section id="p-shots" hidden><h2>实拍</h2><div></div></section></main>
+<nav id="bar" hidden><button type="button" class="btn" id="ask">咨询这件</button><a class="line" id="try">拎在手上看</a><button type="button" class="line" id="closer">放大看</button></nav>
+<dialog id="menu-d" class="sheet"><a href="#all">藏品</a><a href="#sell">私人委托</a><a href="#journal">典藏志</a><button type="button" class="big" id="menu-ask">咨询</button><div class="foot"><button type="button" id="look"></button><button type="button" data-x>关闭</button></div></dialog>
+<dialog id="ask-d" class="sheet"><h2>咨询</h2><p id="ask-t"></p><a class="btn" id="wa" target="_blank" rel="noopener">用 WhatsApp 发送</a><button type="button" class="line" id="wx">用微信发送</button><small id="ask-n" role="status"></small><button type="button" class="quiet" data-x>关闭</button></dialog>
+<dialog id="sell-d" class="sheet"><h2></h2><form id="sellform"><label for="model">品牌和款式</label><input id="model" type="text" placeholder="例如 Chanel 口盖包" required><button class="btn">下一步</button></form><button type="button" class="quiet" data-x>关闭</button></dialog>
 <dialog id="zoom-d"><div><img alt=""></div><button type="button" class="line" data-x>关闭</button></dialog>
-
-<dialog id="read-d" class="sheet"><h2></h2><div></div><button type="button" class="line" data-x>关闭</button></dialog>
+<dialog id="read-d" class="sheet"><h2></h2><div></div><button type="button" class="quiet" data-x>关闭</button></dialog>
 <div id="ar" data-mode="show" hidden role="dialog" aria-label="拎起来看看">
   <div id="stage"><video id="video" playsinline muted></video><canvas id="haze" width="24" height="40"></canvas><canvas id="cap" width="16" height="9"></canvas><img id="photo" alt="你选的照片"><canvas id="gl" tabindex="0" aria-label="金粉聚成的包。左右拖动可以转动。"></canvas><div id="dim" aria-hidden="true"><span></span></div></div>
   <div class="atop"><button id="back" type="button">返回</button><span><button id="mute" type="button">声音 开</button><button type="button" id="ar-ask">咨询</button></span></div>
@@ -61,5 +54,5 @@ const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers
   </div>
   <dialog id="shot" class="sheet"><img alt="试包照片"><p>长按图片可以保存</p><button type="button" class="line">关闭</button></dialog>
 </div>
-<script src="sound.js"></script><script type="module" src="site.js"></script>
+<script src="contact.js"></script><script src="sound.js"></script><script type="module" src="site.js"></script>
 </body></html>
