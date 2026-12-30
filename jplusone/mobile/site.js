@@ -2,58 +2,59 @@
 // 咨询方式：wa 是 WhatsApp 号码（只写数字，带国家码），wx 是微信号。留空就不指定
 const CONTACT=window.CONTACT||{wa:'',wx:''};
 const $=i=>document.getElementById(i), all=q=>[...document.querySelectorAll(q)];
-const P=[ // w：大约的宽度（厘米），只给包用
- {id:'real',name:'Chanel 迷你口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:19.7,real:1,handle:1},
- {id:'hobo',name:'Chanel 粗链手袋',desc:'黑色菱格皮，复古金色粗链',t:'包袋',w:23,back:'cut/hobo-b.webp',shots:5,palm:1},
- {id:'moon',name:'Chanel 半月包',desc:'深灰色荔枝纹皮，银色链条',t:'包袋',w:26,shots:4,palm:1},
+const P=[ // w：大约的宽度（厘米），只给包用。new：新近入藏
+ {id:'hobo',name:'Chanel 粗链手袋',desc:'黑色菱格皮，复古金色粗链',t:'包袋',w:23,back:'cut/hobo-b.webp',shots:5,palm:1,new:1},
+ {id:'moon',name:'Chanel 半月包',desc:'深灰色荔枝纹皮，银色链条',t:'包袋',w:26,shots:4,palm:1,new:1},
  {id:'kelly',name:'Hermès Kelly',desc:'黑色牛皮，金色扣',t:'包袋',w:28,handle:1},
- {id:'lady',name:'Dior Lady Dior',desc:'白色藤格纹，黑色提手',t:'包袋',w:17,handle:1},
- {id:'triomphe',name:'Celine Triomphe',desc:'酒红色牛皮，金色扣',t:'包袋',w:22.5},
- {id:'noe',name:'Louis Vuitton Noé',desc:'老花水桶包',t:'包袋',w:27,handle:1},
- {id:'saddle',name:'Dior Saddle',desc:'黑色牛皮',t:'包袋',w:25,handle:1},
- {id:'sub',name:'Rolex Submariner',desc:'黑色表盘，钢表带',t:'腕表'},
- {id:'grey',name:'Celine Triomphe',desc:'浅灰色牛皮，金色扣',t:'包袋',w:22.5},
- {id:'c255',name:'Chanel 口盖包',desc:'黑色菱格皮，金色链扣',t:'包袋',w:25.5},
- {id:'serpenti',name:'Bulgari Serpenti',desc:'金色蛇形手镯',t:'首饰'},
- {id:'tank',name:'Cartier Tank',desc:'金色表壳，黑色表带',t:'腕表'},
- {id:'clara',name:'Celine Boston',desc:'老花圆筒包，棕色皮',t:'包袋',w:20,handle:1},
- {id:'panther',name:'Cartier Panthère',desc:'金色猎豹手镯',t:'首饰'},
- {id:'santos',name:'Cartier Santos',desc:'钢表带',t:'腕表'},
- {id:'birkin',name:'Hermès Birkin',desc:'白色鳄鱼皮',t:'包袋',w:30,handle:1},
- {id:'tote',name:'Dior Book Tote',desc:'深蓝色提花布',t:'包袋',w:36,handle:1},
  {id:'daytona',name:'Rolex Daytona',desc:'白色表盘，钢表带',t:'腕表'},
- {id:'alhambra',name:'Van Cleef Alhambra',desc:'五花手链，黑玛瑙',t:'首饰',src:'film/alhambra.webp'},
- {id:'bzero',name:'Bulgari B.zero1',desc:'黄金戒指',t:'首饰',src:'film/bzero.webp'},
- {id:'earring',name:'Van Cleef Alhambra 耳环',desc:'白贝母',t:'首饰',src:'film/earring.webp'},
- {id:'gmt',name:'Rolex GMT-Master II',desc:'黑色表盘，钢表带',t:'腕表'} ];
+ {id:'birkin',name:'Hermès Birkin',desc:'白色鳄鱼皮',t:'包袋',w:25,handle:1},
+ {id:'c1112',name:'Chanel 11.12 口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:25.5,new:1},
+ {id:'alhambra',name:'Van Cleef Alhambra',desc:'五花手链，黑玛瑙',t:'首饰'},
+ {id:'triomphe',name:'Celine Triomphe',desc:'酒红色牛皮，金色扣',t:'包袋',w:22.5},
+ {id:'lady',name:'Dior Lady Dior',desc:'浅色藤格纹，黑色提手',t:'包袋',w:17,handle:1},
+ {id:'nautilus',name:'Patek Philippe Nautilus',desc:'蓝色表盘，钢表带',t:'腕表',new:1},
+ {id:'noe',name:'Louis Vuitton Noé',desc:'老花水桶包',t:'包袋',w:27,handle:1},
+ {id:'serpenti',name:'Bulgari Serpenti',desc:'金色蛇形手镯，镶钻',t:'首饰'},
+ {id:'saddle',name:'Dior Saddle',desc:'黑色牛皮',t:'包袋',w:25,handle:1},
+ {id:'kellyw',name:'Hermès Kelly',desc:'白色鳄鱼皮',t:'包袋',w:28,handle:1},
+ {id:'c255',name:'Chanel 2.55 口盖包',desc:'黑色菱格皮，金色链扣',t:'包袋',w:25.5},
+ {id:'tank',name:'Cartier Tank',desc:'金色表壳镶钻，黑色表带',t:'腕表'},
+ {id:'panther',name:'Cartier Panthère',desc:'金色猎豹手镯',t:'首饰'},
+ {id:'grey',name:'Celine Triomphe',desc:'浅灰色牛皮，金色扣',t:'包袋',w:22.5},
+ {id:'sub',name:'Rolex Submariner',desc:'黑色表盘，钢表带',t:'腕表'},
+ {id:'clara',name:'Celine Boston',desc:'老花圆筒包，棕色皮',t:'包袋',w:20,handle:1},
+ {id:'love',name:'Cartier Love',desc:'黄金手镯',t:'首饰'},
+ {id:'tote',name:'Dior Book Tote',desc:'深蓝色提花布',t:'包袋',w:36,handle:1},
+ {id:'santos',name:'Cartier Santos',desc:'钢表带',t:'腕表'},
+ {id:'mop',name:'Van Cleef Alhambra',desc:'五花手链，白贝母',t:'首饰'},
+ {id:'gmt',name:'Rolex GMT-Master II',desc:'黑色表盘，蓝红表圈',t:'腕表'},
+ {id:'bzero',name:'Bulgari B.zero1',desc:'黄金戒指',t:'首饰'},
+ {id:'earring',name:'Van Cleef Alhambra 耳环',desc:'白贝母',t:'首饰'},
+ {id:'real',name:'Chanel 迷你口盖包',desc:'黑色菱格皮，金色链条',t:'包袋',w:19.7,real:1,handle:1} ];
 for(const p of P) p.src??=`cut/${p.id}.webp`;
 const by=Object.fromEntries(P.map(p=>[p.id,p]));
 
-function dress(look){
-  for(const el of all('.scene')) el.querySelector('.bg').src=`img/${el.dataset.s}-${look}.webp`;
-  const b=$('look'); b.textContent=look==='k'?'换成浅色':'换成深色'; b.setAttribute('aria-label',look==='k'?'换成浅色外观':'换成深色外观');
-  document.querySelector('meta[name=theme-color]')?.remove(); const m=document.createElement('meta'); m.name='theme-color'; m.content=look==='k'?'#070203':'#e6dccd'; document.head.append(m); }
-Look.on(dress); dress(Look.now);
-$('look').onclick=()=>{ Snd.boot(); Snd.tap(); Look.flip(); };
+for(const el of all('.scene')) el.querySelector('.bg').src=`img/${el.dataset.s}-k.webp`;
 
 /* 三维收藏柜。手机不支持时，下面的内容照常能看 */
-let film; const filmed=import('./film.js').then(m=>{ film=m.mount({root:$('film'),by,Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]')}); return film.done; }).then(()=>{ }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
+let film; const tabs=all('#cabs button'), mark=i=>tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j)); tabs.forEach((b,i)=>b.onclick=()=>{ Snd.tap(); film?.go(i); mark(i); }); mark(0);
+import('./film.js').then(m=>{ film=m.mount({root:$('film'),Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
 
 /* 寄售和典藏志 */
 let way='寄售'; for(const b of all('[data-way]')) b.onclick=()=>{ way=b.dataset.way; $('sell-d').querySelector('h2').textContent=way; pop('sell-d'); };
 $('sellform').onsubmit=e=>{ e.preventDefault(); $('sell-d').close(); say(`你好，我想${way}一件：${$('model').value.trim()}。照片我接着发给你。`); };
 const READS=[['一只包的五金，怎么看新旧','macro',`<p>五金是一只包最诚实的地方。皮面可以保养，金属上的划痕和磨损很难抹掉。</p><h3>先看经常碰的位置</h3><p>转扣、锁头底部和底钉最容易留下痕迹。细小的划痕属于正常使用，露出底层金属就要在成色里写明。</p><h3>再看边缘和刻印</h3><p>边角是否圆滑，刻印是否清楚、深浅是否均匀。打磨过度的五金，边缘会变钝，刻印会变浅。</p>`],['稀有皮在家怎么养护','skin',`<p>鳄鱼皮这类稀有皮怕水、怕晒，也怕太干。</p><h3>用完擦一擦</h3><p>用干净的软布顺着鳞片方向轻擦。沾到水马上吸干，不要用力搓，也不要用吹风机。</p><h3>收起来要透气</h3><p>里面塞上无酸纸保持形状，套防尘袋，放在阴凉通风的地方。</p>`],['一件珠宝，几段人生','drawer',`<p>珠宝很少只陪一个人。它可能是一份礼物，一次纪念，后来又被交到另一个人手里。</p><h3>留下能留下的</h3><p>证书、盒子、购买单据，都能帮下一位主人认识它。找不到也没关系，如实写明就好。</p>`]];
 document.querySelector('.arts').append(...READS.map(([t,p,h])=>{ const b=document.createElement('button'), d=document.createElement('div'), i=new Image(), s=document.createElement('b'); b.type='button'; i.loading='lazy'; i.src=`film/p-${p}.jpg`; i.alt=''; s.textContent=t; d.append(i); b.append(d,s); b.onclick=()=>{ $('read-d').querySelector('h2').textContent=t; $('read-d').querySelector('div').innerHTML=h; pop('read-d'); }; return b; }));
-/* 全部商品 */
-let kind='全部'; const pic=p=>{ const a=document.createElement('a'); a.className='card'; a.href='#p-'+p.id; a.dataset.t=p.t; const d=document.createElement('div'), i=new Image(), b=document.createElement('b'), s=document.createElement('span'); d.className='pic'; i.loading='lazy'; i.src=p.src; i.alt=''; d.append(i); b.textContent=p.name; s.textContent=p.desc; a.append(d,b,s); return a; };
-$('fresh').append(...['hobo','moon','saddle','c255'].map(i=>pic(by[i])));
-const list=()=>{ document.querySelector('#all .grid').replaceChildren(...P.filter(p=>kind==='全部'||p.t===kind).map(pic)); all('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===kind)); $('tray').hidden=kind!=='首饰'; };
-document.querySelector('.chips').append(...['全部','包袋','腕表','首饰'].map(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent=k; b.onclick=()=>{ Snd.tap(); kind=k; list(); }; return b; })); list();
+/* 全部藏品：先放 12 件，点“看更多”再加 */
+let kind='全部', many=12; const pic=p=>{ const a=document.createElement('a'); a.className='card'; a.href='#p-'+p.id; a.dataset.t=p.t; const d=document.createElement('div'), i=new Image(), b=document.createElement('b'), s=document.createElement('span'); d.className='pic'; i.loading='lazy'; i.src=p.src; i.alt=''; d.append(i); b.textContent=p.name; s.textContent=p.desc; a.append(d,b,s); return a; };
+const list=()=>{ const l=P.filter(p=>kind==='全部'||p.t===kind||(kind==='新近入藏'&&p.new)); $('grid').replaceChildren(...l.slice(0,many).map(pic)); $('more-items').hidden=l.length<=many; all('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===kind)); };
+document.querySelector('.chips').append(...['全部','新近入藏','包袋','腕表','首饰'].map(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent=k; b.onclick=()=>{ Snd.tap(); kind=k; many=12; list(); }; return b; })); list();
+$('more-items').onclick=()=>{ Snd.tap(); many+=12; list(); };
 
 /* 试包：打开一只包的档案时才下载，首页不下 */
 let ar, arP; const load=()=>arP??=import('./ar.js').then(m=>ar=m).catch(e=>{ arP=null; throw e; });
 const early=()=>{ if(!navigator.connection?.saveData) load().then(m=>m.warm()).catch(()=>{}); };
-const bags=P.filter(p=>p.w).slice(0,7);
+const bags=['real','hobo','moon','kelly','lady','triomphe','noe'].map(i=>by[i]);
 $('swap').append(...bags.map(p=>{ const b=document.createElement('button'), i=new Image(); b.type='button'; b.dataset.id=p.id; b.setAttribute('aria-label','换成 '+p.name+' '+p.desc); i.src=p.src; i.alt=''; b.append(i); b.onclick=()=>{ Snd.tap(); wear(p); ar.pick(p); }; return b; }));
 let item=null; const wear=p=>{ item=p; all('#swap button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===p.id)); };
 
@@ -63,15 +64,17 @@ function go(){ const h=location.hash.slice(1), m=h.match(/^(p|try)-(\w+)$/), p=m
   all('dialog[open]').forEach(d=>d.close());
   if(p?.w&&m[1]==='try'){ $('ar').hidden=false; document.documentElement.style.overflow='hidden'; wear(p); load().then(a=>{ if(location.hash.slice(1)===h) a.open(p); }).catch(()=>{ $('tip').textContent='没有加载成功，请检查网络再试。'; }); return; }
   if(!$('ar').hidden){ ar?.close(); $('ar').hidden=true; document.documentElement.style.overflow=''; }
-  const page=p?'p-'+p.id:h==='all'||h==='journal'?h:'home'; if(page===shown){ item=p||null; return settle(page,link,h,true); }
+  const page=p?'p-'+p.id:h==='journal'?h:'home'; if(page===shown){ item=p||null; return settle(page,link,h,true); }
   if(shown==='home') from=scrollY;
   // 从列表走进档案：同一张图连着变过去。浏览器不支持就直接换页
-  const same=id=>all('main:not([hidden]) .card').find(a=>a.hash==='#p-'+id)?.querySelector('img'), was=item, a=p&&same(p.id), turn=()=>{ if(a) a.style.viewTransitionName=''; draw(p,page); settle(page,link,h,false); const b=p?(a&&$('p-img')):was&&shown!=='home'&&same(was.id); $('p-img').style.viewTransitionName=''; if(b){ b.style.viewTransitionName='piece'; mark=b; } shown=page; };
+  window.__pick&&setTimeout(()=>window.__pick=null); const same=id=>all('main:not([hidden]) .card').find(a=>a.hash==='#p-'+id)?.querySelector('img'), was=item, pk=window.__pick, a=p&&(pk===p.id?ghost(pk):same(p.id)), turn=()=>{ if(a) a.style.viewTransitionName=''; if(pk) a?.remove(); draw(p,page); settle(page,link,h,false); const b=p?(a&&$('p-img')):was&&same(was.id); $('p-img').style.viewTransitionName=''; if(b){ b.style.viewTransitionName='piece'; mark=b; } shown=page; };
   let mark; if(!document.startViewTransition||calm||first){ first=false; turn(); if(mark) mark.style.viewTransitionName=''; return; }
   if(a) a.style.viewTransitionName='piece'; else if(was) $('p-img').style.viewTransitionName='piece';
   const v=document.startViewTransition(turn); v.ready.catch(()=>{}); v.finished.catch(()=>{}).finally(()=>{ if(mark) mark.style.viewTransitionName=''; $('p-img').style.viewTransitionName=''; }); }
+// 柜子里的商品是三维的，切换前在原位放一张同样的图，让它接着变过去
+const ghost=id=>{ const q=film?.rect(id); if(!q) return null; const i=new Image(); i.src='film/i/'+id+'.webp'; i.alt=''; i.style.cssText=`position:fixed;z-index:5;left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px;pointer-events:none`; $('film').append(i); return i; };
 let first=true; const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-function draw(p,page){ for(const i of['home','all','journal']) $(i).hidden=page!==i; $('item').hidden=$('bar').hidden=!p; item=p||null; if(!p) return;
+function draw(p,page){ for(const i of['home','journal']) $(i).hidden=page!==i; $('item').hidden=$('bar').hidden=!p; item=p||null; if(!p) return;
   $('p-img').src=$('p-ref').src=p.src; $('p-img').alt=p.name; $('p-name').textContent=p.name; $('p-desc').textContent=p.desc; $('item').dataset.t=p.t;
   // 每类只突出一个功能：包可以拎在手上，腕表和首饰可以放大
   $('try').hidden=!p.w; $('closer').hidden=!!p.w; $('try').href='#try-'+p.id; if(p.w) setTimeout(early,900);
