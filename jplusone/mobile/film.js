@@ -1,14 +1,14 @@
-// 真 3D 收藏柜：往下滑推开柜门，左右划换柜子。灯光和影子在 Blender 里烘焙好，商品按浮雕鼓起来
-// t 是推门的进度（0 关，1 开），s 是停在第几个柜子（0 到 3，可以在中间）
+// 真 3D 收藏柜：手指一推或点一下，柜门自己开完就撤掉；四个柜子首尾相接，左右都能一直划。灯光和影子在 Blender 里烘焙好，商品按浮雕鼓起来
+// t 是推门的进度（0 关，1 开），s 是停在第几个柜子（一直往右会从 3 接回 0）
 import {WebGLRenderer,Scene,Group,Mesh,Points,PerspectiveCamera,ShaderMaterial,BufferGeometry,PlaneGeometry,BufferAttribute,TextureLoader,WebGLRenderTarget,Vector2,Vector3,Raycaster,NoColorSpace,LinearSRGBColorSpace,LinearFilter,LinearMipmapLinearFilter,DoubleSide,AdditiveBlending,CustomBlending,OneFactor,OneMinusSrcAlphaFactor} from './lib/three.js';
 const V=(x,y,z)=>new Vector3(x,z,-y), clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{ t=clamp(t); return t*t*t*(t*(t*6-15)+10); }, span=(t,a,b)=>ease((t-a)/(b-a)), damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt));
-const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, P=6.8, OPEN=.74;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, P=6.8, N=4, mod=x=>((x%N)+N)%N, near4=(i,x)=>i+N*Math.round((x-i)/N);
 
 /* 每个柜子一盏总灯；第一个柜子开门时从上往下亮 */
 const LIGHT=`
 uniform float lit[4];uniform float side,level,spotI,rise;uniform vec3 spot;
-float lamp(vec3 p){if(p.z>.2||p.y>13.1)return 1.;float c=clamp(floor(p.x/${P.toFixed(1)}+.5),0.,3.);float on=lit[int(c)];if(c<.5)on*=smoothstep(0.,1.,rise*2.6-(12.9-p.y)*.147);return on;}
+float lamp(vec3 p){if(p.z>.2||p.y>13.1)return 1.;float c=mod(floor(p.x/${P.toFixed(1)}+.5)+.01,4.);float on=lit[int(c)];if(c<.5)on*=smoothstep(0.,1.,rise*2.6-(12.9-p.y)*.147);return on;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 vec3 room(vec3 k,vec3 p){k*=mix(vec3(1.),vec3(.62,.48,.62),smoothstep(.10,.34,k.r-k.g));float on=lamp(p);vec3 d=p-spot;float s=exp(-dot(d,d)*.34)*spotI;
  vec3 n=k*mix(.05,1.,on)*(1.+s*.8)+k*k*s*.3;float hi=max(n.r,max(n.g,n.b));return n*(1.-.3*smoothstep(.5,1.1,hi))*level;}`;
@@ -66,7 +66,7 @@ async function build(){
  { const n=50, p=new Float32Array(n*3), q=new Float32Array(n); for(let i=0;i<n;i++){ p[i*3]=(Math.random()-.5)*9; p[i*3+1]=Math.random()*15; p[i*3+2]=Math.random()*7+.5; q[i]=Math.random(); } const g=new BufferGeometry(); g.setAttribute('position',new BufferAttribute(p,3)); g.setAttribute('s',new BufferAttribute(q,1));
   motes=new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,px:{value:1}},vertexShader:`attribute float s;uniform float time,px;varying float a;void main(){vec3 p=position;p.y=mod(p.y+time*(.03+s*.05),15.);p.x+=sin(time*.2+s*40.)*.3;vec4 v=modelViewMatrix*vec4(p,1.);a=(.25+.75*s)*(.5+.5*sin(time*(.4+s)+s*90.))*smoothstep(1.,3.,-v.z);gl_PointSize=min(px*(.014+.02*s)/-v.z,8.);gl_Position=projectionMatrix*v;}`,fragmentShader:`uniform float level;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.78,.5)*smoothstep(.5,0.,d)*a*.4*level,1.);}`})); motes.frustumCulled=false; scene.add(motes); resize(); }
  r.compile(scene,camera); ready=true; root.classList.add('ready');
- (async()=>{ for(let i=1;i<4;i++) await cabinet(i).catch(()=>cabinet(i)).catch(e=>console.error(e)); root.classList.add('full'); })();
+ (async()=>{ for(const i of[1,3,2]) await cabinet(i).catch(()=>cabinet(i)).catch(e=>console.error(e)); root.classList.add('full'); })();
 }
 
 /* 镜头：先近看柜门，推开后退到能看见整个柜子，两边露出下一个柜子的边 */
@@ -87,36 +87,38 @@ const local=e=>{ const b=canvas.getBoundingClientRect(); return [e.clientX-b.lef
 const point=e=>{ at=local(e); atT=performance.now(); lag.tx=clamp(at[0]/W*2-1,-1,1); lag.ty=clamp(1-at[1]/H*2,-1,1); };
 pin.addEventListener('touchstart',e=>point(e.touches[0]),{passive:true}); pin.addEventListener('touchmove',e=>point(e.touches[0]),{passive:true}); pin.addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') point(e); },{passive:true});
 canvas.addEventListener('pointerdown',e=>{ grab={x:e.clientX,y:e.clientY,s,to,far:0,lx:e.clientX,lt:e.timeStamp,v:0}; hinted=true; if(e.pointerType==='mouse') canvas.setPointerCapture(e.pointerId); });
-addEventListener('pointermove',e=>{ const g=grab; if(!g) return; const dx=e.clientX-g.x; g.far=Math.max(g.far,Math.abs(dx)+Math.abs(e.clientY-g.y)); if(t<.8||g.far<6) return; const dtm=Math.max(1,e.timeStamp-g.lt); g.v=mix(g.v,(e.clientX-g.lx)/dtm,.5); g.lx=e.clientX; g.lt=e.timeStamp; let q=g.s-dx/(W*.86); if(q<0) q*=.3; else if(q>3) q=3+(q-3)*.3; g.pan=true; s=q; },{passive:true});
-const go=i=>{ to=clamp(i,0,3); }, let_=e=>{ const g=grab; grab=null; if(!g||!g.pan) return g; const f=e.timeStamp-g.lt<90?g.v:0; go(f<-.25?Math.floor(s)+1:f>.25?Math.ceil(s)-1:Math.round(s)); to=clamp(to,g.to-1,g.to+1); return g; };
-const under=(x,y)=>{ const mine=Object.values(items).filter(m=>m.userData.cab===cab), h=cast(x,y,mine); if(h) return h.object.name; const f=cast(x,y,[wall]); if(!f) return null; const p=f.point; if(Math.abs(p.x-cab*P)>3.4) return p.x>cab*P?1:-1; if(p.y<2||p.y>12.9) return null; let best=null,d=9; for(const m of mine){ const q=Math.hypot(m.userData.x+cab*P-p.x,m.userData.home.y+m.userData.h/2-p.y); if(q<d){ d=q; best=m.name; } } return d<2.2?best:null; };
-addEventListener('pointerup',e=>{ const g=let_(e); if(!g||g.pan||g.far>9||e.target!==canvas) return; const[x,y]=local(e); if(t<.45) return jump(1); if(t<.9) return; const id=under(x,y); if(typeof id==='number') go(cab+id); else if(id){ ring('take'); pick(id); } });
-addEventListener('pointercancel',e=>let_(e)); addEventListener('keydown',e=>{ if(busy()||t<.9||/INPUT|TEXTAREA/.test(e.target.tagName)) return; if(e.key==='ArrowRight') go(to+1); if(e.key==='ArrowLeft') go(to-1); });
-let wx=0; pin.addEventListener('wheel',e=>{ if(Math.abs(e.deltaX)<Math.abs(e.deltaY)||t<.9) return; e.preventDefault(); if(performance.now()-wx<500) return; if(Math.abs(e.deltaX)>12){ wx=performance.now(); go(to+Math.sign(e.deltaX)); } },{passive:false});
-root.addEventListener('click',e=>{ const j=e.target.closest('[data-jump]'); if(j) jump(+j.dataset.jump); });
-const range=()=>root.offsetHeight-pin.offsetHeight, progress=()=>clamp(-root.getBoundingClientRect().top/range()/OPEN);
-const jump=(v,smooth=!calm)=>scrollTo({top:root.offsetTop+range()*v*(OPEN+.06),behavior:smooth?'smooth':'auto'});
+addEventListener('pointermove',e=>{ const g=grab; if(!g) return; const dx=e.clientX-g.x; g.far=Math.max(g.far,Math.abs(dx)+Math.abs(e.clientY-g.y)); if(!opened){ if(!opening) drag=clamp((g.far-4)/H*.8,0,.34); return; } if(g.far<6) return; const dtm=Math.max(1,e.timeStamp-g.lt); g.v=mix(g.v,(e.clientX-g.lx)/dtm,.5); g.lx=e.clientX; g.lt=e.timeStamp; g.pan=true; s=g.s-dx/(W*.86); },{passive:true});
+const go=i=>{ to=near4(i,to); }, step=n=>{ to+=n; }, let_=e=>{ const g=grab; grab=null; if(g&&!opened){ if(drag>.05) open(); drag=0; } if(!g||!g.pan) return g; const f=e.timeStamp-g.lt<90?g.v:0; to=f<-.25?Math.floor(s)+1:f>.25?Math.ceil(s)-1:Math.round(s); to=clamp(to,g.to-1,g.to+1); return g; };
+const under=(x,y)=>{ const mine=Object.values(items).filter(m=>m.userData.cab===cab), h=cast(x,y,mine); if(h) return h.object.name; const f=cast(x,y,[wall]); if(!f) return null; const p=f.point, cx=cabs[cab].position.x; if(Math.abs(p.x-cx)>3.4) return p.x>cx?1:-1; if(p.y<2||p.y>12.9) return null; let best=null,d=9; for(const m of mine){ const q=Math.hypot(m.userData.x+cx-p.x,m.userData.home.y+m.userData.h/2-p.y); if(q<d){ d=q; best=m.name; } } return d<2.2?best:null; };
+addEventListener('pointerup',e=>{ const g=let_(e); if(!g||g.pan||g.far>9||e.target!==canvas) return; const[x,y]=local(e); if(!opened) return open(); const id=under(x,y); if(typeof id==='number') step(id); else if(id){ ring('take'); pick(id); } });
+addEventListener('pointercancel',e=>let_(e)); addEventListener('keydown',e=>{ if(busy()||/INPUT|TEXTAREA|BUTTON|^A$/.test(e.target.tagName)) return; if(!opened){ if(['ArrowDown','PageDown',' ','Enter'].includes(e.key)) open(); return; } if(e.key==='ArrowRight') step(1); if(e.key==='ArrowLeft') step(-1); });
+let wx=0; pin.addEventListener('wheel',e=>{ if(!opened){ e.preventDefault(); if(Math.abs(e.deltaY)+Math.abs(e.deltaX)>4) open(); return; } if(Math.abs(e.deltaX)<Math.abs(e.deltaY)) return; e.preventDefault(); if(performance.now()-wx<500) return; if(Math.abs(e.deltaX)>12){ wx=performance.now(); step(Math.sign(e.deltaX)); } },{passive:false});
+root.addEventListener('click',e=>{ const j=e.target.closest('[data-jump]'); if(j) open(); });
+/* 推门：手指推到一点就自己开完。开完把门撤掉，页面才能往下滑，往回滑也不会再出现门 */
+const html=document.documentElement; let opened=false, opening=false, drag=0, hold=false;
+const done=()=>{ opened=true; t=lastT=1; html.classList.remove('locked'); for(const g of[L,R]) if(g){ world.remove(g); g.traverse(o=>{ o.geometry?.dispose(); }); } };
+const open=now=>{ if(opened) return; opening=true; if(now||calm){ t=lastT=1; html.classList.remove('locked'); if(ready) done(); } }; html.classList.add('locked');
 
 /* 每一帧 */
 function act(dt){
- const now=u.time.value-start, goal=ready?progress():Math.min(progress(),.12); t=calm?goal:damp(t,goal,7,dt); if(Math.abs(goal-t)<.0004) t=goal;
+ const now=u.time.value-start; if(!opened&&!hold){ if(opening&&ready) t=Math.min(1,t+dt/2.5); else t=damp(t,opening?.12:Math.min(drag,ready?1:.12),9,dt); if(t>=1&&ready) done(); }
  if(lastT<.16&&t>=.16) ring('door'); lastT=t;
- const was=s; if(!(grab&&grab.pan)){ s=calm?to:damp(s,to+hint,7.5,dt); if(Math.abs(s-to-hint)<.0005) s=to+hint; } if(t<.3){ to=0; } sv=damp(sv,(s-was)/Math.max(dt,.008),9,dt);
- const c=clamp(Math.round(s),0,3); if(c!==cab){ cab=c; ring('back',.3); turned?.(cab); }
+ const was=s; if(!(grab&&grab.pan)){ s=calm?to:damp(s,to+hint,7.5,dt); if(Math.abs(s-to-hint)<.0005) s=to+hint; } if(t<.3) to=0; const lap=Math.floor((s+.5)/N)*N; if(lap){ s-=lap; to-=lap; if(grab){ grab.s-=lap; grab.to-=lap; } u.spot.value.x-=lap*P; } sv=damp(sv,(s+lap-was)/Math.max(dt,.008),9,dt);
+ const c=mod(Math.round(s)); for(let i=0;i<N;i++) if(cabs[i]) cabs[i].position.x=near4(i,s)*P; wall.position.x=s*P; wall.updateMatrixWorld(); if(c!==cab){ cab=c; ring('back',.3); turned?.(cab); }
  // 第一次开门后，柜子自己往旁边挪一点再回来，让客人知道可以左右划
- if(t>.985&&!hinted&&have[1]){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
+ if(opened&&!hinted&&have[1]){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
  const touched=at&&performance.now()-atT<1600; lag.x=damp(lag.x,touched?lag.tx||0:Math.sin(now*.4)*.35,2.4,dt); lag.y=damp(lag.y,touched?lag.ty||0:0,2.4,dt);
  shoot(t); u.level.value=calm?1:ease(now/1.4);
- const a=mix(calm?.02:.028+.018*Math.sin(now*.9)*ease((now-1.6)/1.5)+.03*ease((now-1.2)/1.6),1.95,span(t,.08,.86))*(ready?1:.35); L.rotation.y=-a; R.rotation.y=a; fade.value=1-span(t,.66,.9); L.visible=R.visible=fade.value>.01; for(const g of[L,R]) g.children[0].material.depthWrite=fade.value>.5;
+ const a=mix(calm?.02:.028+.018*Math.sin(now*.9)*ease((now-1.6)/1.5)+.03*ease((now-1.2)/1.6),1.95,span(t,.08,.86))*(ready?1:.35); L.rotation.y=-a; R.rotation.y=a; fade.value=1-span(t,.6,.84); L.visible=R.visible=fade.value>.01; for(const g of[L,R]) g.children[0].material.depthWrite=fade.value>.5;
  const sw=mix(-4,9,clamp(((now-.6)%7)/2.8)); for(const g of[L,R]) for(const o of g.children) if(o.material.uniforms.sweep) o.material.uniforms.sweep.value=sw;
  if(ready){
   u.rise.value=span(t,.28,.98);
-  for(let i=0;i<4;i++){ const near=1-clamp(Math.abs(i-s)*1.15-.1); u.lit.value[i]=damp(u.lit.value[i],have[i]?mix(.2,1,near*near*(3-2*near)):0,9,dt); if(cabs[i]) cabs[i].visible=Math.abs(i-s)<1.25&&(i===0||t>.5); }
+  for(let i=0;i<4;i++){ const far=Math.abs(near4(i,s)-s), near=1-clamp(far*1.15-.1); u.lit.value[i]=damp(u.lit.value[i],have[i]?mix(.2,1,near*near*(3-2*near)):0,9,dt); if(cabs[i]) cabs[i].visible=far<1.25&&(i===0||t>.5); }
   floor.position.x=back.position.x=motes.position.x=s*P;
   let hot=null; if(touched&&t>.9){ const h=cast(at[0],at[1],[wall]); if(h){ u.spot.value.lerp(h.point.setZ(.3),1-Math.exp(-7*dt)); if(grab&&!grab.pan) hot=under(at[0],at[1]); } } else u.spot.value.lerp(new Vector3(s*P+Math.sin(now*.5)*2.2,7.4+Math.cos(now*.37)*4,.3),1-Math.exp(-3*dt));
   u.spotI.value=.8*span(t,.6,.95); u.key.value.set((u.spot.value.x-s*P)*.4-1.5,u.spot.value.y*.4+9,7);
   // 划过去的时候，商品跟着柜子微微侧身；手指按住的那件往前走一点
-  for(const id in items){ const m=items[id], d=m.userData; if(!cabs[d.cab].visible) continue; d.near=damp(d.near,hot===id?1:0,8,dt); m.material.uniforms.near.value=d.near; m.position.set(d.home.x,d.home.y,d.home.z+d.near*.35); m.rotation.y=clamp((s-d.cab)*.5+sv*.05,-.45,.45)+Math.sin(now*.6+d.x*2+d.z)*.018; }
+  for(const id in items){ const m=items[id], d=m.userData; if(!cabs[d.cab].visible) continue; d.near=damp(d.near,hot===id?1:0,8,dt); m.material.uniforms.near.value=d.near; m.position.set(d.home.x,d.home.y,d.home.z+d.near*.35); m.rotation.y=clamp((s-near4(d.cab,s))*.5+sv*.05,-.45,.45)+Math.sin(now*.6+d.x*2+d.z)*.018; }
  }
  shade.style.transform=`scaleY(${(1-.32*span(t,.5,.95)).toFixed(3)})`;
  for(const{e,a:p}of says){ const d=t-p, o=clamp(1-(Math.abs(d)-.12)/.2)*(p===0?ease(now-1):1); e.style.opacity=o.toFixed(3); e.style.visibility=o>.02?'visible':'hidden'; e.style.transform=`translateY(${(-d*70).toFixed(1)}px)`; e.classList.toggle('live',o>.6); }
@@ -130,4 +132,4 @@ const loop=n=>{ if(!window.HOLD) requestAnimationFrame(loop); const raw=(n-last)
 const show=()=>{ resize(); requestAnimationFrame(n=>{ last=n; root.classList.add('shown'); loop(n); }); };
 // 商品在屏幕上的位置，点进档案时图片从这里变过去
 const rect=id=>{ const m=items[id]; if(!m) return null; const d=m.userData, w=d.h*d.r/2, b=canvas.getBoundingClientRect(), q=[[-w,0],[w,d.h]].map(([x,y])=>new Vector3(x,y,.1).applyMatrix4(m.matrixWorld).project(camera)); return {x:b.left+(q[0].x+1)/2*W,y:b.top+(1-q[1].y)/2*H,w:(q[1].x-q[0].x)/2*W,h:(q[1].y-q[0].y)/2*H}; };
-const api={jump,go,rect,tick,get t(){return t},set t(v){t=lastT=v},get s(){return s},set s(v){s=to=v;hinted=true},info:()=>r.info.render,items}; window.F=api; api.done=build(); return api; }
+const api={open,go,rect,tick,get opened(){return opened},get t(){return t},set t(v){t=lastT=v;if(v>=1) open(true);else hold=true},get s(){return s},set s(v){s=to=v;hinted=true},info:()=>r.info.render,items}; window.F=api; api.done=build(); return api; }
