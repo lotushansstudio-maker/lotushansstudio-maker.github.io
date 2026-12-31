@@ -8,5 +8,6 @@
 - `film.js`：往下滑推门，看包柜，拉开珠宝抽屉和摇表器抽屉（three.js），都可以左右划
 - `down.js`：柜子以下的下滑动效
 - `site.js`：商品数据和页面切换
+- `sound.js`、`sfx.js`：音效，真实录音剪自 Kenney RPG Audio（kenney.nl，CC0），菜单里可以关
 - `ar.js`、`ar.css`、`hand.js`：试包
 - 部分图片是配图，尺寸是约数，正式上线前要替换

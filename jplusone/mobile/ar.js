@@ -215,7 +215,7 @@ $('less').onclick=()=>{ st.len=Math.max(14,st.len-.5); showLen(); }; $('more').o
 const setHold=h=>{ st.hold=hold=h; document.querySelectorAll('[data-hold]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.hold===h)); };
 $('holds').onclick=e=>{ const b=e.target.closest('button'); if(!b||b.dataset.hold===st.hold) return; Snd.tap(); setHold(b.dataset.hold); U.R.value=0; U.G.value=.3; U.L.value=0; if(st.mode==='cam'&&performance.now()/1000-seen>1.6) tip(HINT()); }; setHold('grip');
 $('tune').onclick=()=>{ Snd.tap(); const o=body.classList.toggle('more'); $('tune').setAttribute('aria-expanded',o); tip(o?'量手腕到中指尖的长度，填在下面更准':''); };
-$('mute').onclick=()=>{ Snd.boot(); $('mute').textContent=Snd.toggle()?'声音 开':'声音 关'; };
+Snd.watchOn(v=>{ $('mute').textContent=v?'声音 开':'声音 关'; }); $('mute').onclick=()=>Snd.toggle();
 $('snap').onclick=()=>{ Snd.tap(); const c=document.createElement('canvas'), x=c.getContext('2d'), k=canvas.width/innerWidth; c.width=canvas.width; c.height=canvas.height; gl.render(scene,cam);
   x.filter='blur(30px)'; x.drawImage($('haze'),-40,-40,c.width+80,c.height+80); x.filter='none'; x.save(); if(st.mode==='cam'&&st.mirror){ x.translate(c.width,0); x.scale(-1,1); } x.drawImage(st.mode==='cam'?cap:photo,box.x*k,box.y*k,box.w*box.s*k,box.h*box.s*k); x.restore(); x.drawImage(canvas,0,0); $('shot').querySelector('img').src=c.toDataURL('image/jpeg',.92); $('shot').showModal(); };
 $('shot').querySelector('button').onclick=()=>$('shot').close();

@@ -1,16 +1,13 @@
-// 很轻的音效，全部由程序合成：皮革摩擦、金属锁扣、放东西
-const Snd=(()=>{ let c,out,on=true,noise,rub;
-  const boot=()=>{ if(c)return c.resume(); c=new (window.AudioContext||webkitAudioContext)(); out=c.createGain(); out.gain.value=.55; out.connect(c.destination);
-    noise=c.createBuffer(1,c.sampleRate*2,c.sampleRate); const d=noise.getChannelData(0); let b=0; for(let i=0;i<d.length;i++){ b=.86*b+.14*(Math.random()*2-1); d[i]=b*2.4; }
-    const s=c.createBufferSource(), f=c.createBiquadFilter(); s.buffer=noise; s.loop=true; f.type='bandpass'; f.frequency.value=900; f.Q.value=.6; rub=c.createGain(); rub.gain.value=0; s.connect(f).connect(rub).connect(out); s.start(); };
-  const ping=(f,t,g,d)=>{ const o=c.createOscillator(), a=c.createGain(); o.frequency.value=f; a.gain.setValueAtTime(0,t); a.gain.linearRampToValueAtTime(g,t+.002); a.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(a).connect(out); o.start(t); o.stop(t+d+.02); };
-  const puff=(f,t,g,d,q=.7)=>{ const s=c.createBufferSource(), l=c.createBiquadFilter(), a=c.createGain(); s.buffer=noise; l.type='bandpass'; l.frequency.value=f; l.Q.value=q; a.gain.setValueAtTime(0,t); a.gain.linearRampToValueAtTime(g,t+d*.15); a.gain.exponentialRampToValueAtTime(.0001,t+d); s.connect(l).connect(a).connect(out); s.start(t,Math.random()); s.stop(t+d+.02); };
-  const run=f=>(...a)=>{ if(!c||!on)return; f(c.currentTime+.005,...a); };
-  return { boot, toggle(){ on=!on; if(c) out.gain.setTargetAtTime(on?.55:0,c.currentTime,.03); return on; },
-    lock:run(t=>{ puff(3200,t,.10,.03,2); ping(2350,t,.05,.09); ping(3710,t,.025,.07); puff(2600,t+.12,.16,.04,2); ping(1980,t+.12,.07,.12); ping(4120,t+.12,.02,.08); }),
-    shut:run(t=>{ puff(420,t,.35,.13); puff(2600,t+.03,.08,.03,2); ping(2100,t+.03,.03,.08); }),
-    drop:run(t=>{ puff(300,t,.38,.15); puff(1100,t,.10,.09); }), no:run(t=>{ puff(520,t,.20,.07); puff(460,t+.09,.16,.07); }), tap:run(t=>puff(1500,t,.09,.035,1.2)),
-    // 金粉散开或聚拢：很轻的沙声加几点细碎的高音
-    dust:run((t,g=1)=>{ puff(5200,t,.05*g,.5,.8); for(let i=0;i<5;i++) ping(2600+Math.random()*2600,t+.04+Math.random()*.35,.012*g,.16); }),
-    rub(v){ if(c) rub.gain.setTargetAtTime(on?Math.min(.13,v*.13):0,c.currentTime,.05); } };
-})();
+// 音效：全部是短的真实录音，没有背景音。客人点过一次屏幕后才会响（浏览器的规定），菜单里可以关
+const Snd=(()=>{ let c,out,on=true,want=0; const buf={}, turn={}, subs=[]; try{ on=localStorage.getItem('sound')!=='off'; }catch(e){}
+  const boot=()=>{ if(c){ if(c.state!=='running') c.resume().catch(()=>{}); return; } const C=window.AudioContext||window.webkitAudioContext; if(!C) return; c=new C(); out=c.createGain(); out.gain.value=on?1:0; out.connect(c.destination); c.onstatechange=late;
+    for(const n in SFX) buf[n]=c.decodeAudioData(Uint8Array.from(atob(SFX[n]),x=>x.charCodeAt(0)).buffer).catch(()=>null); };
+  // 第一次推门时手还没松开，浏览器不让响；松手后门还在开，就补上这一声
+  const late=()=>{ if(c.state==='running'&&Date.now()-want<1600){ want=0; play('door'); } };
+  for(const e of['pointerup','touchend','keydown']) addEventListener(e,boot,{passive:true,capture:true});
+  const play=async(n,wait=0,v=1)=>{ if(!on||document.hidden||c?.state!=='running') return; const at=Date.now(), b=await buf[n]; if(!b||Date.now()-at>300) return; const s=c.createBufferSource(), g=c.createGain(); g.gain.value=v; s.buffer=b; s.connect(g).connect(out); s.start(c.currentTime+wait); (Snd.log??=[]).push(n); };
+  // 同一类声音轮着用，不会每次一模一样
+  const next=(k,n)=>{ turn[k]=(turn[k]||0)%n+1; return k+turn[k]; }, none=()=>{};
+  return { boot, play, door(){ if(c?.state==='running') play('door'); else want=Date.now(); }, stop:n=>play('stop'+n), bag:()=>play(next('bag',2),.08), jew:()=>play(next('jew',3)), watch:()=>play(next('watch',2)), take:()=>play('take'), drop:()=>play('bag1'),
+    get on(){ return on; }, watchOn(f){ subs.push(f); f(on); }, toggle(){ on=!on; try{ localStorage.setItem('sound',on?'on':'off'); }catch(e){} if(c) out.gain.setTargetAtTime(on?1:0,c.currentTime,.02); subs.forEach(f=>f(on)); if(on) play('take'); return on; },
+    tap:none, dust:none, rub:none }; })();

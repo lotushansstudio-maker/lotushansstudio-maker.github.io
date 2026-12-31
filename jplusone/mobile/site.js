@@ -55,7 +55,7 @@ Look.on(dress); dress(Look.now); $('look').onclick=()=>{ Snd.boot(); Snd.tap(); 
 
 /* 三维收藏柜。手机不支持时，下面的内容照常能看 */
 let film; const tabs=all('#cabs button'), mark=i=>tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j)); tabs.forEach((b,i)=>b.onclick=()=>{ Snd.tap(); film?.go(i); film?.down(1); mark(i); }); mark(0);
-import('./film.js?v=1230b').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id,i,n)=>{ const e=document.querySelector(`[data-one=${k}]`), p=by[id]; if(k==='w'){ e.children[1].textContent=p.name; e.children[2].textContent='左右划，或者点小的，换主表'; } else { e.children[0].textContent=p.name; e.children[1].textContent=p.desc; e.children[2].textContent=`左右划，换一件  ${i} / ${n}`; } },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
+import('./film.js?v=1231a').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id)=>{ if(k==='j') return; const e=document.querySelector(`[data-one=${k}]`); e.children[1].textContent=by[id].name; e.children[2].textContent='左右划，或者点小的，换主表'; },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
 
 /* 寄售和典藏志 */
 let way='寄售'; for(const b of all('[data-way]')) b.onclick=()=>{ way=b.dataset.way; $('sell-d').querySelector('h2').textContent=way; pop('sell-d'); };
@@ -67,8 +67,8 @@ let kind='全部', many=12; const pic=p=>{ const a=document.createElement('a'); 
 const list=()=>{ const l=P.filter(p=>kind==='全部'||p.t===kind||(kind==='新近入藏'&&p.new)); $('grid').replaceChildren(...l.slice(0,many).map(pic)); $('more-items').hidden=l.length<=many; all('.chips button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===kind)); };
 document.querySelector('.chips').append(...['全部','新近入藏','包袋','腕表','首饰'].map(k=>{ const b=document.createElement('button'); b.type='button'; b.textContent=k; b.onclick=()=>{ Snd.tap(); kind=k; many=12; list(); }; return b; })); list();
 $('more-items').onclick=()=>{ Snd.tap(); many+=12; list(); };
-/* 全部手表：和柜子里一样的摇表器。自动上链的慢慢转，方向一只一个 */
-const AUTO=['daytona','sub','ap','nautilus','dj','gmt','aqua']; { const l=P.filter(p=>p.t==='腕表'), k=p=>AUTO.indexOf(p.id)<0?9:AUTO.indexOf(p.id); $('winders').append(...l.sort((a,b)=>k(a)-k(b)).map((p,i)=>{ const a=pic(p), d=a.firstChild, w=document.createElement('i'); a.classList.add('wind'); w.append(d.firstChild); d.append(w); if(k(p)<9){ a.classList.add('auto'); w.style.animationDuration=[39,33,42,36,31,38,34][k(p)]+'s'; w.style.animationDelay=-i*7.3+'s'; if(i%2) w.style.animationDirection='reverse'; } return a; })); }
+/* 全部手表：和柜子里一样的摇表器。自动上链的慢慢转，方向一致，起始角度错开 */
+const AUTO=['daytona','sub','ap','nautilus','dj','gmt','aqua']; { const l=P.filter(p=>p.t==='腕表'), k=p=>AUTO.indexOf(p.id)<0?9:AUTO.indexOf(p.id); $('winders').append(...l.sort((a,b)=>k(a)-k(b)).map((p,i)=>{ const a=pic(p), d=a.firstChild, w=document.createElement('i'); a.classList.add('wind'); w.append(d.firstChild); d.append(w); if(k(p)<9){ a.classList.add('auto'); w.style.animationDuration='37s'; w.style.animationDelay=-i*7.3+'s'; } return a; })); }
 $('few').append(...['hobo','nautilus','serpenti'].map(i=>pic(by[i])));
 
 /* 试包：打开一只包的档案时才下载，首页不下 */
@@ -98,16 +98,16 @@ function draw(p,page){ document.documentElement.dataset.page=page; for(const i o
   $('p-img').src=$('p-ref').src=p.src; $('p-img').alt=p.name; $('p-name').textContent=p.name; $('p-desc').textContent=p.desc; $('item').dataset.t=p.t;
   // 每类只突出一个功能：包可以拎在手上，腕表和首饰可以放大
   $('try').hidden=!p.w; $('closer').hidden=!!p.w; $('try').href='#try-'+p.id; if(p.w) setTimeout(early,900);
-  $('p-file').replaceChildren(...[['尺寸',p.real?'宽 19.7、高 14.5、厚 8 厘米':p.w?`宽约 ${p.w} 厘米，待核对`:'待补'],['品相','待补'],['真伪核验','待补']].flatMap(([k,v])=>{ const a=document.createElement('dt'), b=document.createElement('dd'); a.textContent=k; b.textContent=v; return [a,b]; }));
+  $('p-file').replaceChildren(...(p.real?[['尺寸','宽 19.7、高 14.5、厚 8 厘米']]:p.w?[['尺寸',`宽约 ${p.w} 厘米`]]:[]).flatMap(([k,v])=>{ const a=document.createElement('dt'), b=document.createElement('dd'); a.textContent=k; b.textContent=v; return [a,b]; }));
   { const i=P.indexOf(p), l=[...P.slice(i+1),...P.slice(0,i)].filter(q=>q.t===p.t&&!q.real); $('p-more').querySelector('.grid').replaceChildren(...l.slice(0,2).map(pic)); }
   $('p-shots').hidden=!p.shots; $('p-shots').querySelector('div').replaceChildren(...Array.from({length:p.shots||0},(_,i)=>{ const m=new Image(); m.loading='lazy'; m.src=`shots/${p.id}${i}.webp`; m.alt=`${p.name} 实拍第 ${i+1} 张`; return m; })); }
 function settle(page,link,h,stay){ if(page==='home'){ const el=link&&h&&h!=='home'&&$(h); if(h==='home'&&link) scrollTo({top:0,behavior:stay?'smooth':'auto'}); else if(el) el.scrollIntoView({behavior:stay?'smooth':'auto'}); else if(!stay) scrollTo(0,from.home||0); } else if(!stay) scrollTo(0,link||page!=='all'&&page!=='watches'?0:from[page]||0); }
 addEventListener('hashchange',()=>{ window.__moved=true; go(); }); tapped=true;
-document.addEventListener('click',e=>{ const a=e.target.closest('a[href^="#"]'); if(!a) return; Snd.boot(); Snd.tap(); tapped=true; const d=a.closest('dialog'); if(d) d.close(); if(a.getAttribute('href')===location.hash){ go(); } });
+document.addEventListener('click',e=>{ const a=e.target.closest('a[href^="#"]'); if(!a) return; Snd.boot(); if(a.hash.startsWith('#p-')) Snd.take(); tapped=true; const d=a.closest('dialog'); if(d) d.close(); if(a.getAttribute('href')===location.hash){ go(); } });
 
 /* 弹层 */
 const pop=d=>{ Snd.boot(); Snd.tap(); $(d).showModal(); };
-$('menu').onclick=()=>pop('menu-d'); all('[data-x]').forEach(b=>b.onclick=()=>{ Snd.tap(); b.closest('dialog').close(); });
+$('menu').onclick=()=>pop('menu-d'); Snd.watchOn(v=>{ $('sfx').textContent=v?'关掉声音':'打开声音'; }); $('sfx').onclick=()=>Snd.toggle(); all('[data-x]').forEach(b=>b.onclick=()=>{ Snd.tap(); b.closest('dialog').close(); });
 all('dialog').forEach(d=>d.addEventListener('click',e=>{ if(e.target===d) d.close(); }));
 const link=t=>`https://wa.me/${CONTACT.wa}?text=${encodeURIComponent(t)}`;
 const say=t=>{ $('ask-t').textContent=t; $('ask-n').textContent=''; $('wa').href=link(t); pop('ask-d'); }, ask=()=>say(item?`你好，我想咨询这件：${item.name}，${item.desc}。还在吗？`:'你好，我想咨询嘉一的藏品。');
