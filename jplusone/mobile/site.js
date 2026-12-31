@@ -49,13 +49,12 @@ const P=[ // w：大约的宽度（厘米），只给包用。new：新近入藏
 for(const p of P) p.src??=`cut/${p.id}.webp`;
 const by=Object.fromEntries(P.map(p=>[p.id,p]));
 
-function dress(look){ for(const el of all('.scene')) el.querySelector('.bg').src=`img/${el.dataset.s}-${look}.webp`;
-  const b=$('look'); b.setAttribute('aria-label',look==='k'?'换成白色版':'换成黑色版'); document.querySelector('meta[name=theme-color]').content=look==='k'?'#070203':'#e6dccd'; }
+function dress(look){   const b=$('look'); b.setAttribute('aria-label',look==='k'?'换成白色版':'换成黑色版'); setTimeout(()=>document.querySelector('meta[name=theme-color]').content=Look.now==='k'?'#070203':'#e6dccd',Look.now0?260:0); Look.now0=1; }
 Look.on(dress); dress(Look.now); $('look').onclick=()=>{ Snd.boot(); Snd.tap(); Look.flip(); };
 
 /* 三维收藏柜。手机不支持时，下面的内容照常能看 */
 let film; const tabs=all('#cabs button'), mark=i=>tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j)); tabs.forEach((b,i)=>b.onclick=()=>{ Snd.tap(); film?.go(i); film?.down(1); mark(i); }); mark(0);
-import('./film.js?v=1231a').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id)=>{ if(k==='j') return; const e=document.querySelector(`[data-one=${k}]`); e.children[1].textContent=by[id].name; e.children[2].textContent='左右划，或者点小的，换主表'; },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
+import('./film.js?v=1231b').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id)=>{ if(k==='j') return; const e=document.querySelector(`[data-one=${k}]`); e.children[1].textContent=by[id].name; e.children[2].textContent='左右划，或者点小的，换主表'; },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
 
 /* 寄售和典藏志 */
 let way='寄售'; for(const b of all('[data-way]')) b.onclick=()=>{ way=b.dataset.way; $('sell-d').querySelector('h2').textContent=way; pop('sell-d'); };

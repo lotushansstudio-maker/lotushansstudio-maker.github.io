@@ -11,13 +11,16 @@
 <link rel="icon" href="data:,">
 <script>
 // 外观：客人手动选过的优先，否则跟随系统
-const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers-color-scheme:dark)'), subs=[]; let own=null; try{ own=localStorage.getItem('look'); }catch(e){}
+const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers-color-scheme:dark)'), subs=[]; let own=null, goal=null, tm; try{ own=localStorage.getItem('look'); }catch(e){}
   const sys=()=>root.dataset.theme?root.dataset.theme==='dark'?'k':'w':dark.matches?'k':'w';
-  const set=()=>{ const v=own||sys(); if(root.dataset.look!==v){ root.dataset.look=v; subs.forEach(f=>f(v)); } };
+  // 两套图都准备好才一起变；最多等 6 秒
+  const turn=v=>{ root.classList.remove('waiting'); if(goal!==v||root.dataset.look===v) return; root.classList.add('turning'); clearTimeout(tm); tm=setTimeout(()=>root.classList.remove('turning'),800); root.dataset.look=v; subs.forEach(f=>f(v)); };
+  const set=()=>{ const v=own||sys(); if(goal===v) return; goal=v; if(!root.dataset.look){ root.dataset.look=v; return; } if(!api.gate) return turn(v); const w=setTimeout(()=>root.classList.add('waiting'),150); Promise.race([api.gate(v).catch(e=>console.error(e)),new Promise(f=>setTimeout(f,6000))]).then(()=>{ clearTimeout(w); turn(v); }); };
+  const api={ gate:null, get now(){return root.dataset.look}, on:f=>subs.push(f), flip(){ const to=goal==='k'?'w':'k'; own=to===sys()?null:to; try{ own?localStorage.setItem('look',own):localStorage.removeItem('look'); }catch(e){} set(); } };
   dark.addEventListener?.('change',set); new MutationObserver(set).observe(root,{attributes:true,attributeFilter:['data-theme']}); set();
-  return { get now(){return root.dataset.look}, on:f=>subs.push(f), flip(){ const to=this.now==='k'?'w':'k'; own=to===sys()?null:to; try{ own?localStorage.setItem('look',own):localStorage.removeItem('look'); }catch(e){} set(); } }; })();
+  return api; })();
 </script>
-<link rel="stylesheet" href="style.css?v=1231a"><link rel="stylesheet" href="ar.css?v=1231a"></head>
+<link rel="stylesheet" href="style.css?v=1231b"><link rel="stylesheet" href="ar.css?v=1231b"></head>
 <body>
 <header class="top"><a href="#home" aria-label="嘉一奢品，回到首页"><i class="seal"></i><i class="word"></i></a><button type="button" id="look"><i></i></button><button type="button" id="menu">菜单</button></header>
 <main id="home">
@@ -47,7 +50,7 @@ const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers
 <main id="watches" class="page" hidden><h1>全部手表</h1><p class="lead">放在摇表器里的，会自己慢慢转。</p><div class="grid" id="winders"></div></main>
 <main id="all" class="page" hidden><h1>全部藏品</h1><div class="chips" role="group" aria-label="分类"></div><div class="grid" id="grid"></div><button type="button" class="line" id="more-items">看更多</button></main>
 <main id="journal" class="page" hidden><h1>典藏志</h1><div class="arts"></div></main>
-<main id="item" hidden><section class="scene item on" data-s="item" style="--p:.588"><div class="plate"><img alt="" class="bg"></div><button type="button" class="obj" id="zoom" aria-label="放大看"><img id="p-img" alt=""><img id="p-ref" alt="" aria-hidden="true"></button></section>
+<main id="item" hidden><section class="scene item on" data-s="item" style="--p:.588"><div class="plate"><img alt="" class="bg" src="img/item-k.webp"><img alt="" class="bg day" src="img/item-w.webp"></div><button type="button" class="obj" id="zoom" aria-label="放大看"><img id="p-img" alt=""><img id="p-ref" alt="" aria-hidden="true"></button></section>
   <section class="info"><h1 id="p-name"></h1><p id="p-desc"></p><dl id="p-file"></dl></section><section id="p-shots" hidden><h2>实拍</h2><div></div></section><section id="p-more"><h2>再看看</h2><div class="grid"></div></section></main>
 <nav id="bar" hidden><button type="button" class="btn" id="ask">咨询这件</button><a class="line" id="try">拎在手上看</a><button type="button" class="line" id="closer">放大看</button></nav>
 <dialog id="menu-d" class="sheet"><a href="#all">藏品</a><a href="#sell">寄售与回收</a><a href="#about">关于嘉一</a><a href="#journal">典藏志</a><button type="button" class="big" id="menu-ask">咨询</button><div class="foot"><button type="button" id="sfx">关掉声音</button><button type="button" data-x>关闭</button></div></dialog>
@@ -69,5 +72,5 @@ const Look=(()=>{ const root=document.documentElement, dark=matchMedia('(prefers
   </div>
   <dialog id="shot" class="sheet"><img alt="试包照片"><p>长按图片可以保存</p><button type="button" class="line">关闭</button></dialog>
 </div>
-<script src="contact.js?v=1231a"></script><script src="sfx.js?v=1231a"></script><script src="sound.js?v=1231a"></script><script type="module" src="site.js?v=1231a"></script><script type="module" src="down.js?v=1231a"></script>
+<script src="contact.js?v=1231b"></script><script src="sfx.js?v=1231b"></script><script src="sound.js?v=1231b"></script><script type="module" src="site.js?v=1231b"></script><script type="module" src="down.js?v=1231b"></script>
 </body></html>

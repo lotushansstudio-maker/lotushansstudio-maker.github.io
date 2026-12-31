@@ -27,11 +27,14 @@ let dpr=Math.min(devicePixelRatio||1,2), W=1, H=1, slow=0, foc_=0;
 const rt=new WebGLRenderTarget(2,2,{minFilter:LinearFilter,magFilter:LinearFilter});
 const u={time:{value:0},side:{value:1},day:{value:0},bg:{value:new Vector3()},lit:{value:new Float32Array(4)},wl:{value:new Float32Array(7)},dr:{value:DRUM.map(d=>new Vector2(d[0],OUT-d[1]))},wg:{value:0},foc:{value:0},fx:{value:0},wo:{value:0},ux:{value:0},rf:{value:1},level:{value:0},rise:{value:0},spot:{value:new Vector3(0,7,0)},spotI:{value:0},key:{value:new Vector3(-3,14,8)},refl:{value:rt.texture},res:{value:new Vector2(1,1)}};
 const tex=f=>{ let t; const p=new Promise((ok,no)=>{ t=loader.load('film/'+f,ok,undefined,()=>no(Error(f))); }); t.colorSpace=NoColorSpace; t.minFilter=LinearMipmapLinearFilter; t.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy()); t.ready=p; return t; };
-/* 黑白两套贴图：只下当前这一套，换颜色时再下另一套，下好了才慢慢变过去 */
+/* 黑白两套贴图：先下当前这一套，全部好了再备另一套。变色的进度由网页的 --day 统一给 */
 const pairs=[], wanted=new Set([Look.now]); let dayTo=Look.now==='w'?1:0; u.day.value=dayTo;
 const pair=name=>{ const got={}, q={k:{value:null},w:{value:null},load:l=>got[l]??=(()=>{ const t=tex(l+'_'+name+'.webp'), o=l==='k'?'w':'k'; q[l].value=t; q[o].value??=t; return t.ready.then(()=>r.initTexture(t)); })()}; q.ready=Promise.all([...wanted].map(q.load)); pairs.push(q); return q; };
-Look.on(l=>{ wanted.add(l); Promise.all(pairs.map(q=>q.load(l))).then(()=>{ if(Look.now===l) dayTo=l==='w'?1:0; }).catch(e=>console.error(e)); });
-const get=f=>fetch('film/'+f+'?v=1231a').then(x=>{ if(!x.ok) throw Error(f); return x.json(); });
+const both=async l=>{ wanted.add(l); await Promise.all(pairs.map(q=>q.load(l))); }; Look.gate=both; Look.on(l=>dayTo=l==='w'?1:0);
+// 开场的东西都好了以后，把另一个颜色的图也一张一张备好
+const spare=async()=>{ const l=Look.now==='k'?'w':'k'; await new Promise(f=>setTimeout(f,1200)); for(const q of[...pairs]){ await q.load(l); await new Promise(f=>setTimeout(f,60)); } wanted.add(l); };
+const page=getComputedStyle(document.documentElement), setDay=first=>{ if(u.day.value===dayTo&&!first) return false; const v=parseFloat(page.getPropertyValue('--day')); u.day.value=isNaN(v)?dayTo:v; const b=u.bg.value.lerpVectors(NIGHT,DAY,u.day.value); r.setClearColor(new Color().setRGB(b.x,b.y,b.z),1); return true; };
+const get=f=>fetch('film/'+f+'?v=1231b').then(x=>{ if(!x.ok) throw Error(f); return x.json(); });
 const baked=(map,op,tray=0)=>new ShaderMaterial({side:DoubleSide,transparent:!!op,uniforms:{...u,mk:map.k,mw:map.w,op:op||{value:1},tray:{value:tray}},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw;uniform float op,tray;varying vec2 vUv;varying vec3 vW;${LIGHT}
  void main(){if(side<0.&&vW.y>.002)discard;vec3 N=normalize(cross(dFdx(vW),dFdy(vW)));float b=tray<.5&&abs(N.y)>.8?3.2:0.;vec3 A=texture2D(mk,vUv,b).rgb,B=texture2D(mw,vUv,b).rgb;if(tray>.5&&abs(abs(vW.x-ux-1.65)-1.65)<1.44&&vW.y<${ZD.toFixed(2)}+.52){float l=dot(B,vec3(.4,.4,.2));B=mix(B,B,1.-smoothstep(.06,.16,B.r-B.g));}if(tray>.5){float n=hash(floor(vUv*1900.));A*=.88+.24*n;B*=.985+.03*n;}vec3 c=room(A,B,vec3(vW.x,vW.y*side,vW.z+tray*.5));gl_FragColor=vec4(dim(c,vW)+(hash(gl_FragCoord.xy)-.5)/200.,op);}`});
 const floorM=map=>new ShaderMaterial({uniforms:{...u,mk:map.k,mw:map.w},vertexShader:VS,fragmentShader:`uniform sampler2D mk,mw,refl;uniform vec2 res;varying vec2 vUv;varying vec3 vW;${LIGHT}
@@ -105,7 +108,7 @@ async function build(){
  { const n=50, p=new Float32Array(n*3), q=new Float32Array(n); for(let i=0;i<n;i++){ p[i*3]=(Math.random()-.5)*9; p[i*3+1]=Math.random()*15; p[i*3+2]=Math.random()*7+.5; q[i]=Math.random(); } const g=new BufferGeometry(); g.setAttribute('position',new BufferAttribute(p,3)); g.setAttribute('s',new BufferAttribute(q,1));
   motes=new Points(g,new ShaderMaterial({transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{...u,px:{value:1}},vertexShader:`attribute float s;uniform float time,px;varying float a;void main(){vec3 p=position;p.y=mod(p.y+time*(.03+s*.05),15.);p.x+=sin(time*.2+s*40.)*.3;vec4 v=modelViewMatrix*vec4(p,1.);a=(.25+.75*s)*(.5+.5*sin(time*(.4+s)+s*90.))*smoothstep(1.,3.,-v.z);gl_PointSize=min(px*(.014+.02*s)/-v.z,8.);gl_Position=projectionMatrix*v;}`,fragmentShader:`uniform float level,day;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.78,.5)*smoothstep(.5,0.,d)*a*.4*level*(1.-day),1.);}`})); motes.frustumCulled=false; scene.add(motes); resize(); }
  r.compile(scene,camera); ready=true; root.classList.add('ready');
- (async()=>{ world.add(low); low.add(winder.box,chest.g); for(const f of[()=>cabinet(1),buildChest,buildWinder]) await f().catch(e=>console.error(e)); root.classList.add('full'); })();
+ (async()=>{ world.add(low); low.add(winder.box,chest.g); for(const f of[()=>cabinet(1),buildChest,buildWinder]) await f().catch(e=>console.error(e)); root.classList.add('full'); spare().catch(e=>console.error(e)); })();
 }
 
 /* 镜头：先近看柜门，推开后退到能看见整个柜子，两边露出下一个柜子的边 */
@@ -186,7 +189,7 @@ function act(dt){
  // 第一次开门后，柜子自己往旁边挪一点再回来，让客人知道可以左右划
  if(opened&&!hinted&&have[1]&&t<1.05){ hinted=now; } if(typeof hinted==='number'&&!calm){ const q=(now-hinted-.7)/1.5; hint=q>0&&q<1?Math.sin(q*Math.PI)**2*.13:0; if(q>=1) hinted=true; } else hint=0;
  const touched=at&&performance.now()-atT<1600; lag.x=damp(lag.x,touched?lag.tx||0:Math.sin(now*.4)*.35,2.4,dt); lag.y=damp(lag.y,touched?lag.ty||0:0,2.4,dt);
- u.day.value=damp(u.day.value,dayTo,calm?99:5,dt); if(Math.abs(u.day.value-dayTo)<.002) u.day.value=dayTo; { const b=u.bg.value.lerpVectors(NIGHT,DAY,u.day.value); r.setClearColor(new Color().setRGB(b.x,b.y,b.z),1); }
+ setDay();
  shoot(t); lower(dt,now); u.level.value=calm?1:ease(now/1.4);
  const a=mix(calm?.02:.028+.018*Math.sin(now*.9)*ease((now-1.6)/1.5)+.03*ease((now-1.2)/1.6),1.95,span(t,.08,.86))*(ready?1:.35); L.rotation.y=-a; R.rotation.y=a; fade.value=1-span(t,.6,.84); L.visible=R.visible=fade.value>.01; for(const g of[L,R]) g.children[0].material.depthWrite=fade.value>.5;
  const sw=mix(-4,9,clamp(((now-.6)%7)/2.8)); for(const g of[L,R]) for(const o of g.children) if(o.material.uniforms.sweep) o.material.uniforms.sweep.value=sw;
@@ -207,8 +210,8 @@ const resize=()=>{ const w=canvas.clientWidth, h=canvas.clientHeight; if(!w||!h)
 new ResizeObserver(resize).observe(canvas); let seen=true; new IntersectionObserver(e=>seen=e[0].isIntersecting).observe(canvas);
 let last=0; const tick=dt=>{ u.time.value+=dt; act(dt); draw(); };
 // 手机跟不上时自动降一点清晰度，保证划得顺
-const loop=n=>{ if(!window.HOLD) requestAnimationFrame(loop); const raw=(n-last)/1000; last=n; if(!seen||document.hidden||busy()) return; tick(Math.min(raw,.05)); if(raw<.2&&!window.HOLD){ slow=mix(slow,raw,.05); if(slow>.026&&dpr>1.2){ dpr=Math.max(1.2,dpr-.3); slow=.016; resize(); } } };
-const show=()=>{ resize(); requestAnimationFrame(n=>{ last=n; root.classList.add('shown'); loop(n); }); };
+const loop=n=>{ if(!window.HOLD) requestAnimationFrame(loop); const raw=(n-last)/1000; last=n; if(!seen||document.hidden||busy()){ if(setDay()&&seen) draw(); return; } tick(Math.min(raw,.05)); if(raw<.2&&!window.HOLD){ slow=mix(slow,raw,.05); if(slow>.026&&dpr>1.2){ dpr=Math.max(1.2,dpr-.3); slow=.016; resize(); } } };
+const show=()=>{ setDay(true); resize(); requestAnimationFrame(n=>{ last=n; root.classList.add('shown'); loop(n); }); };
 // 商品在屏幕上的位置，点进档案时图片从这里变过去
 const rect=id=>{ const m=items[id]?.userData.cab===cab||!items[id+'~']?items[id]:items[id+'~']; if(!m) return null; const d=m.userData, w=d.h*d.r/2, b=canvas.getBoundingClientRect(), q=[[-w,0],[w,d.h]].map(([x,y])=>new Vector3(x,y,.1).applyMatrix4(m.matrixWorld).project(camera)); return {x:b.left+(q[0].x+1)/2*W,y:b.top+(1-q[1].y)/2*H,w:(q[1].x-q[0].x)/2*W,h:(q[1].y-q[0].y)/2*H}; };
 const api={jew,main,swap,slot,open,go,rect,tick,down,walked,winder,get opened(){return opened},get t(){return t},set t(v){ t=lastT=v; hold=true; if(v>=1&&!opened) open(); },free(){hold=false},get s(){return s},set s(v){s=to=v;hinted=true},info:()=>r.info.render,items,u}; window.F=api; api.done=build(); return api; }
