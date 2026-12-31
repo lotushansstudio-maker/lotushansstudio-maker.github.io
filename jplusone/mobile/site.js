@@ -54,7 +54,7 @@ Look.on(dress); dress(Look.now); $('look').onclick=()=>{ Snd.boot(); Snd.tap(); 
 
 /* 三维收藏柜。手机不支持时，下面的内容照常能看 */
 let film; const tabs=all('#cabs button'), mark=i=>tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j)); tabs.forEach((b,i)=>b.onclick=()=>{ Snd.tap(); film?.go(i); film?.down(1); mark(i); }); mark(0);
-import('./film.js?v=1231b').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id)=>{ if(k==='j') return; const e=document.querySelector(`[data-one=${k}]`); e.children[1].textContent=by[id].name; e.children[2].textContent='左右划，或者点小的，换主表'; },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
+import('./film.js?v=1231c').then(m=>{ film=m.mount({root:$('film'),Look,Snd,busy:()=>!$('ar').hidden||$('home').hidden||!!document.querySelector('dialog[open]'),turned:mark,chose:(k,id)=>{ if(k==='j') return; const e=document.querySelector(`[data-one=${k}]`); e.children[1].textContent=by[id].name; e.children[2].textContent='左右划，或者点小的，换主表'; },pick:id=>{ window.__pick=id; tapped=true; location.hash='#p-'+id; }}); return film.done; }).catch(e=>{ console.error(e); $('film').classList.add('none'); });
 
 /* 寄售和典藏志 */
 let way='寄售'; for(const b of all('[data-way]')) b.onclick=()=>{ way=b.dataset.way; $('sell-d').querySelector('h2').textContent=way; pop('sell-d'); };
@@ -91,7 +91,7 @@ function go(){ const h=location.hash.slice(1), m=h.match(/^(p|try)-(\w+)$/), p=m
   if(a) a.style.viewTransitionName='piece'; else if(was) $('p-img').style.viewTransitionName='piece';
   const v=document.startViewTransition(turn); v.ready.catch(()=>{}); v.finished.catch(()=>{}).finally(()=>{ if(mark) mark.style.viewTransitionName=''; $('p-img').style.viewTransitionName=''; }); }
 // 柜子里的商品是三维的，切换前在原位放一张同样的图，让它接着变过去
-const ghost=id=>{ const q=film?.rect(id); if(!q) return null; const i=new Image(); i.src='film/i/'+id+'.webp'; i.alt=''; i.style.cssText=`position:fixed;z-index:5;left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px;pointer-events:none`; $('film').append(i); return i; };
+const ghost=id=>{ const q=film?.rect(id); if(!q) return null; const i=new Image(); i.src=film.items[id]?.userData.bag?`film/${Look.now}_b_${id}.webp`:'film/i/'+id+'.webp'; i.alt=''; i.style.cssText=`position:fixed;z-index:5;left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px;pointer-events:none`; $('film').append(i); return i; };
 let first=true; const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function draw(p,page){ document.documentElement.dataset.page=page; for(const i of['home','all','watches','journal']) $(i).hidden=page!==i; $('item').hidden=$('bar').hidden=!p; item=p||null; if(!p) return;
   $('p-img').src=$('p-ref').src=p.src; $('p-img').alt=p.name; $('p-name').textContent=p.name; $('p-desc').textContent=p.desc; $('item').dataset.t=p.t;
